@@ -14,10 +14,9 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Draws the tracked labels over the camera preview, in the style of current scanner apps:
- * rounded frames, a filled check badge on counted boxes, quiet outlines for the rest.
- * Green = counted box, amber = still collecting reads, red with "!" = located but not read,
- * dashed = not seen this frame. In single-scan mode ([viewfinder]) a rounded aiming frame
+ * Draws the tracked labels over the camera preview. The line carries the meaning, so colour is not
+ * needed to tell them apart: solid (green) = counted, dashed (white) = still being read or just out
+ * of sight, struck through (red) = located but not read. In single-scan mode ([viewfinder]) a rounded aiming frame
  * with corner marks shows where to hold the label.
  *
  * Tracks are in upright analysis-image pixels. The preview uses FILL_CENTER and both streams are
@@ -29,40 +28,15 @@ class OverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private var tracks: List<TrackView> = emptyList()
     private var imageWidth = 1
     private var imageHeight = 1
-    private val corner = 8f * density
 
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.5f * density
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val ghost = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2.5f * density
         color = UNREAD
-    }
-    private val ghostFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = (UNREAD and 0x00FFFFFF) or 0x40000000
-    }
-    private val badge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val badgeRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2f * density
-        color = Color.WHITE
-    }
-    private val badgeText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        textSize = 14f * density
-        isFakeBoldText = true
-        textAlign = Paint.Align.CENTER
-    }
-    private val check = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2.4f * density
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-        color = Color.WHITE
     }
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
@@ -74,7 +48,7 @@ class OverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     private val rect = RectF()
     private val path = Path()
 
-    /** Find mode: these barcodes are drawn loud (amber, "BURADA"), everything else faint. */
+    /** Find mode: these barcodes are drawn loud (yellow, "BURADA"), everything else faint. */
     var targets: Set<String>? = null
         set(value) { field = value; invalidate() }
     private val findStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f * density; color = FOUND }
@@ -120,18 +94,18 @@ class OverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSe
                 if (t.unreadable) continue
                 place(t)
                 if (t.value == null || t.value !in wanted) {
-                    canvas.drawRoundRect(rect, corner, corner, otherStroke)
+                    canvas.drawRect(rect, otherStroke)
                     continue
                 }
                 val pad = 10f * density
                 rect.inset(-pad, -pad)
-                canvas.drawRoundRect(rect, corner * 1.5f, corner * 1.5f, findFill)
-                canvas.drawRoundRect(rect, corner * 1.5f, corner * 1.5f, findStroke)
+                canvas.drawRect(rect, findFill)
+                canvas.drawRect(rect, findStroke)
                 val label = context.getString(com.sweepscan.R.string.find_here)
                 val w = findText.measureText(label) + 16f * density
                 val h = findText.textSize + 12f * density
                 val top = rect.top - h - 4f * density
-                canvas.drawRoundRect(rect.left, top, rect.left + w, top + h, h / 2, h / 2, findBadge)
+                canvas.drawRoundRect(rect.left, top, rect.left + w, top + h, 2f * density, 2f * density, findBadge)
                 canvas.drawText(label, rect.left + 8f * density, top + h - 7f * density, findText)
             }
             return
@@ -139,54 +113,26 @@ class OverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         for (t in tracks) {
             place(t)
             if (t.unreadable) {
-                // Located but never read: as loud as a counted box, so it isn't overlooked in a sweep.
+                // Located but never read: struck through, as loud as a counted box.
                 ghost.pathEffect = if (t.visible) null else dashed
-                canvas.drawRoundRect(rect, corner, corner, ghostFill)
-                canvas.drawRoundRect(rect, corner, corner, ghost)
-                drawBadge(canvas, rect.left, rect.top, UNREAD) {
-                    canvas.drawText("!", rect.left, rect.top - (badgeText.descent() + badgeText.ascent()) / 2f, badgeText)
-                }
+                canvas.drawRect(rect, ghost)
+                canvas.drawLine(rect.left, rect.bottom, rect.right, rect.top, ghost)
                 continue
             }
-            val color = if (t.counted) COUNTED else CANDIDATE
-            stroke.color = color
-            stroke.pathEffect = if (t.visible) null else dashed
-            if (t.counted) {
-                fill.color = (color and 0x00FFFFFF) or 0x40000000
-                canvas.drawRoundRect(rect, corner, corner, fill)
-            }
-            canvas.drawRoundRect(rect, corner, corner, stroke)
+            stroke.color = if (t.counted) COUNTED else CANDIDATE
+            stroke.pathEffect = if (t.counted && t.visible) null else dashed
+            canvas.drawRect(rect, stroke)
 
-            // Only counted boxes get a badge and a label (last five digits, as in the strip and the
-            // list): fewer labels on screen, and what has been counted stands out when sweeping back.
+            // Only counted boxes get a label (last five digits, as on the panel and in the list).
             if (!t.counted) continue
-            drawBadge(canvas, rect.left, rect.top, COUNTED) { drawCheck(canvas, rect.left, rect.top) }
             val label = t.value?.let { BarcodeText.tail(it) } ?: continue
             val w = text.measureText(label) + 14f * density
             val h = text.textSize + 10f * density
-            val x = rect.left + 14f * density
-            val y = rect.top - h / 2
-            canvas.drawRoundRect(x, y, x + w, y + h, h / 2, h / 2, textBg)
+            val x = rect.left
+            val y = rect.top - h
+            canvas.drawRect(x, y, x + w, y + h, textBg)
             canvas.drawText(label, x + 7f * density, y + h - 6.5f * density, text)
         }
-    }
-
-    /** A round badge with a white ring, centred on a frame's corner. */
-    private inline fun drawBadge(canvas: Canvas, cx: Float, cy: Float, color: Int, content: () -> Unit) {
-        val r = 11f * density
-        badge.color = color
-        canvas.drawCircle(cx, cy, r, badge)
-        canvas.drawCircle(cx, cy, r, badgeRing)
-        content()
-    }
-
-    private fun drawCheck(canvas: Canvas, cx: Float, cy: Float) {
-        val u = density
-        path.reset()
-        path.moveTo(cx - 4.5f * u, cy + 0.5f * u)
-        path.lineTo(cx - 1.2f * u, cy + 3.8f * u)
-        path.lineTo(cx + 5f * u, cy - 3.2f * u)
-        canvas.drawPath(path, check)
     }
 
     /** Dims around a rounded frame (wide, for box labels) and draws its four corners. */
@@ -196,7 +142,7 @@ class OverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSe
         val cx = width / 2f
         val cy = height * 0.45f
         frame.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
-        val r = 20f * density
+        val r = 4f * density
         path.reset()
         path.fillType = Path.FillType.EVEN_ODD
         path.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
@@ -216,9 +162,9 @@ class OverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSe
     }
 
     private companion object {
-        const val COUNTED = 0xFF2ECC71.toInt() // @color/ok
-        const val CANDIDATE = 0xFFFFB300.toInt()
-        const val UNREAD = 0xFFE53935.toInt()
-        const val FOUND = 0xFFFFB300.toInt()
+        const val COUNTED = 0xFF58D68D.toInt()
+        const val CANDIDATE = 0xFFFFFFFF.toInt()
+        const val UNREAD = 0xFFFF7B70.toInt()
+        const val FOUND = 0xFFFFD400.toInt()
     }
 }

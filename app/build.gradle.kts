@@ -35,8 +35,8 @@ android {
         // BluetoothHidDevice (phone acting as a keyboard) needs Android 9 / API 28.
         minSdk = 28
         targetSdk = 36
-        versionCode = 37
-        versionName = "3.1.0"
+        versionCode = 41
+        versionName = "4.1.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         // Target phone (Galaxy S23 Ultra) is arm64; one ABI keeps the OpenCV/zxing natives small.
@@ -145,6 +145,8 @@ dependencies {
     implementation("com.google.mlkit:barcode-scanning:17.3.0")
     // Reads the number printed with a barcode whose bars cannot be read (bundled Latin model).
     implementation("com.google.mlkit:text-recognition:16.0.1")
+    // Writes down a WhatsApp voice note shared to SweepScan, on the phone (Android 12+; alpha2 needs Kotlin 2.3).
+    implementation("com.google.mlkit:genai-speech-recognition:1.0.0-alpha1")
     // Second decoder, used on crops ML Kit located but could not decode.
     implementation("io.github.zxing-cpp:android:3.1.1")
     // Sparse optical flow for camera-motion estimation.
@@ -156,12 +158,6 @@ dependencies {
     implementation("androidx.room:room-ktx:$room")
     ksp("androidx.room:room-compiler:$room")
     implementation("com.google.zxing:core:3.5.3")
-
-    // The 3D flight to the shelf: Google's Filament (physically based rendering, shadows, bloom)
-    // and its glTF loader; the scene itself is generated in :core as a .glb.
-    val filament = "1.75.1"
-    implementation("com.google.android.filament:filament-android:$filament")
-    implementation("com.google.android.filament:gltfio-android:$filament")
 
     // Screens in Jetpack Compose + Material 3.
     val composeBom = platform("androidx.compose:compose-bom:2025.10.00")

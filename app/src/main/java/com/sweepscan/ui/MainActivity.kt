@@ -42,6 +42,7 @@ import com.sweepscan.hid.HidKeyboard
 import com.sweepscan.location.ColumnRecorder
 import com.sweepscan.location.LocationCode
 import com.sweepscan.location.ModelText
+import com.sweepscan.request.Requests
 import com.sweepscan.hid.PauseReason
 import com.sweepscan.scan.FramePipeline
 import com.sweepscan.scan.PipelineResult
@@ -86,10 +87,20 @@ class MainActivity : AppCompatActivity() {
     private val photographed: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     /** What this camera screen is for: chosen on the home screen, never switched here. */
-    enum class Task { COUNT, MAP, FIND, LOOKUP }
+    enum class Task { COUNT, MAP, FIND, LOOKUP, VERIFY }
 
     private var task = Task.COUNT
     private val mapMode get() = task == Task.MAP
+    /** Verify: the request whose box is being read, and the barcode waiting for its label to be read. */
+    private var verifying: Requests.Request? = null
+    private var unknownBarcode: String? = null
+    /** Labels seen but not read in the open row. */
+    private var rowUnread = 0
+    /** What is shown over the camera (a verdict, what a sweep changed); null = the camera. */
+    private val result = androidx.compose.runtime.mutableStateOf<CameraResult?>(null)
+    private lateinit var resultPanel: androidx.compose.ui.platform.ComposeView
+    private lateinit var totalUnit: TextView
+    private lateinit var totalNote: TextView
     /** Lookup: the barcode was found and handed to the search screen. */
     private var lookupDone = false
     /** Find mode: barcodes to mark in the picture (from Find location → "Kamerada bul"); null = off. */
@@ -163,7 +174,16 @@ class MainActivity : AppCompatActivity() {
         previewView = findViewById(R.id.preview)
         overlay = findViewById(R.id.overlay)
         // Scanning one box to look it up: an aiming frame, as in a phone's code scanner.
-        overlay.viewfinder = task == Task.LOOKUP
+        overlay.viewfinder = task == Task.LOOKUP || task == Task.VERIFY
+        totalUnit = findViewById(R.id.total_unit)
+        totalNote = findViewById(R.id.total_note)
+        resultPanel = findViewById(R.id.result_panel)
+        resultPanel.setContent { com.sweepscan.ui.theme.SweepTheme { ResultContent() } }
+        if (task == Task.VERIFY) {
+            val id = intent.getLongExtra(EXTRA_REQUEST_ID, 0L)
+            verifying = Requests.recent(this).firstOrNull { it.id == id && it.digits != null }
+            if (verifying == null) { finish(); return }
+        }
         totalText = findViewById(R.id.total_text)
         statusText = findViewById(R.id.status_text)
         hudText = findViewById(R.id.hud_text)
@@ -184,8 +204,6 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = leave()
         })
-        // Search lives on the home screen now; the camera screen does one job.
-        findViewById<Button>(R.id.btn_locate).visibility = android.view.View.GONE
         pausedOverlay.setOnClickListener { toggleScanning() }
         suspectsText = findViewById(R.id.suspects_text)
         hintText = findViewById(R.id.hint_text)
@@ -198,15 +216,26 @@ class MainActivity : AppCompatActivity() {
         pipeline = FramePipeline(settings, app.logger, app.openCvReady) { result ->
             runOnUiThread { onPipelineResult(result) }
         }
-        pipeline.onSuspects = { s -> runOnUiThread { if (!mapMode) app.session.addSuspects(s.unreadable, s.uncounted) } }
+        pipeline.onSuspects = { s ->
+            runOnUiThread {
+                when {
+                    mapMode -> {
+                        if (recorder.open != null) rowUnread += s.unreadable
+                        if (finishing) finishRow()
+                    }
+                    task == Task.COUNT -> app.session.addSuspects(s.unreadable, s.uncounted)
+                }
+            }
+        }
         // Map mode learns each barcode's model from the line printed above it ("0169 051 KAHVE 36").
-        pipeline.modelWanted = { barcode -> mapMode && !app.locations.hasModel(barcode) }
+        pipeline.modelWanted = { barcode -> (mapMode || task == Task.VERIFY) && !app.locations.hasModel(barcode) }
         pipeline.onModelLines = { barcode, lines ->
             val text = ModelText.parse(lines)
             val agreed = text?.let { app.locations.votes.add(barcode, it) }
             if (agreed != null) {
                 app.locations.learnModel(barcode, agreed, "etiket")
                 app.logger.logEvent("model", mapOf("value" to barcode, "model" to agreed.model, "color" to agreed.color, "size" to agreed.size))
+                runOnUiThread { if (unknownBarcode == barcode) judge(barcode) }
             }
         }
         pipeline.countedHook = { image, frame -> if (mapMode) keepShelfPhotos(image, frame) }
@@ -215,7 +244,7 @@ class MainActivity : AppCompatActivity() {
 
         scanButton.setOnClickListener { toggleScanning() }
         findViewById<Button>(R.id.btn_undo).apply {
-            setOnClickListener { undo() }
+            setOnClickListener { if (task == Task.VERIFY) askByEye() else undo() }
             setOnLongClickListener { confirmDeleteSweep(); true }
         }
         markSweepStart()
@@ -262,6 +291,15 @@ class MainActivity : AppCompatActivity() {
 
     /** Leaving the camera: an open row with boxes is saved first (asked), nothing is lost silently. */
     private fun leave() {
+        when (val shown = result.value) {
+            null -> Unit
+            // What a sweep changed: it is saved, Back is "done".
+            is CameraResult.Changes -> { finish(); return }
+            else -> {
+                if (shown is CameraResult.Unread) show(null) else scanAgain()
+                return
+            }
+        }
         val open = recorder.open
         if (mapMode && open != null && recorder.boxCount > 0) {
             AlertDialog.Builder(this)
@@ -542,12 +580,16 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun onPipelineResult(result: PipelineResult) {
+        pipeline.keepUnread = mapMode && recorder.open != null
         overlay.setTracks(result.frame.tracks, result.imageWidth, result.imageHeight)
         if (findTargets != null) announceFound(result)
         if (mapMode && !tour.active && findTargets == null) onLabels(result)
         result.frame.newlyCounted.forEach(::onCounted)
         maybeAutoZoom(result)
-        if (!tour.active && !mapMode && findTargets == null) result.frame.suspects.let { app.session.addSuspects(it.unreadable, it.uncounted) }
+        if (!tour.active && findTargets == null) result.frame.suspects.let {
+            if (mapMode) { if (recorder.open != null) rowUnread += it.unreadable }
+            else if (task == Task.COUNT) app.session.addSuspects(it.unreadable, it.uncounted)
+        }
         val s = result.stats
         val motion = s.motion?.let { String.format(Locale.US, "%.2f", it.confidence) } ?: "-"
         val meta = lastMeta
@@ -627,6 +669,10 @@ class MainActivity : AppCompatActivity() {
     private fun onCounted(counted: CountedTrack) {
         // Find mode only looks: nothing is counted, saved or typed.
         if (findTargets != null) return
+        if (task == Task.VERIFY) {
+            judge(counted.value, first = true)
+            return
+        }
         if (task == Task.LOOKUP) {
             if (lookupDone) return
             lookupDone = true
@@ -640,9 +686,7 @@ class MainActivity : AppCompatActivity() {
                 return
             }
             startActivity(
-                Intent(this, LocationActivity::class.java)
-                    .putExtra(LocationActivity.EXTRA_QUERY, counted.value)
-                    .putExtra(LocationActivity.EXTRA_SCANNED, true),
+                FindActivity.intent(this, counted.value),
             )
             finish()
             return
@@ -678,9 +722,10 @@ class MainActivity : AppCompatActivity() {
         vibrator.vibrate(VibrationEffect.createOneShot(70, VibrationEffect.DEFAULT_AMPLITUDE))
     }
 
-    private fun toggleScanning() {
+    /** [endOfRow]: labels still in view unread when a row ends count as unread. */
+    private fun toggleScanning(endOfRow: Boolean = false) {
         pipeline.scanning = !pipeline.scanning
-        scanButton.setText(if (pipeline.scanning) R.string.pause else R.string.resume)
+        scanButton.contentDescription = getString(if (pipeline.scanning) R.string.pause else R.string.resume)
         scanButton.setIconResource(if (pipeline.scanning) R.drawable.ic_pause else R.drawable.ic_play)
         showScanState()
         app.logger.logEvent(if (pipeline.scanning) "resume" else "pause")
@@ -690,7 +735,8 @@ class MainActivity : AppCompatActivity() {
         } else if (mapMode) {
             overlay.clear()
             app.logger.flush()
-            pipeline.requestReset(reportSuspects = false)
+            // A pause may resume at the same labels: they are not reported for it.
+            pipeline.requestReset(reportSuspects = endOfRow)
             refreshCounts()
         } else {
             overlay.clear()
@@ -714,7 +760,8 @@ class MainActivity : AppCompatActivity() {
         if (mapMode) {
             val code = recorder.open ?: return
             val n = recorder.discard()
-            pipeline.requestReset(reportSuspects = false)
+            rowUnread = 0
+            pipeline.requestReset(reportSuspects = false, newRow = true)
             overlay.clear()
             Toast.makeText(this, getString(R.string.map_discarded, n, code.text), Toast.LENGTH_LONG).show()
             refreshCounts()
@@ -752,12 +799,35 @@ class MainActivity : AppCompatActivity() {
 
     /** "Finish": stop counting (stays paused on return, so nothing is counted by accident) and review. */
     private fun finishColumn() {
-        if (pipeline.scanning) toggleScanning()
         if (mapMode) {
-            if (recorder.open == null) pickRow() else closeColumn(finished = true)
+            if (finishing) return
+            val running = pipeline.scanning
+            if (running) toggleScanning(endOfRow = true)
+            if (running && recorder.open != null) {
+                // The labels in view are judged on the next frame; a camera that gives none is not waited for.
+                finishing = true
+                ticker.postDelayed({ if (finishing) finishRow() }, FINISH_WAIT_MS)
+            } else {
+                finishRow()
+            }
             return
         }
+        if (pipeline.scanning) toggleScanning()
         startActivity(Intent(this, SessionActivity::class.java))
+    }
+
+    /** Waiting for the last labels of a row ([finishColumn]). */
+    private var finishing = false
+
+    private fun finishRow() {
+        finishing = false
+        if (isFinishing || isDestroyed) return
+        val open = recorder.open
+        when {
+            open == null -> pickRow()
+            rowUnread > 0 && recorder.boxCount > 0 -> show(CameraResult.Unread(open, rowUnread, pipeline.unreadShots.pictures()))
+            else -> closeColumn(finished = true)
+        }
     }
 
     private fun undo() {
@@ -944,27 +1014,45 @@ class MainActivity : AppCompatActivity() {
         openRowCode = recorder.open
         if (recorder.open == null) photographedRow = null
         showMode()
-        if (task == Task.LOOKUP) {
-            totalText.setText(R.string.lookup_title)
-            suspectsText.visibility = android.view.View.VISIBLE
-            suspectsText.setText(R.string.lookup_hint)
+        val undoButton = findViewById<Button>(R.id.btn_undo)
+        val finishButton = findViewById<Button>(R.id.btn_finish)
+        val counting = task == Task.COUNT || mapMode
+        totalText.textSize = if (counting) 46f else 22f
+        if (!counting) {
+            // One box at a time: what to do, no count.
+            totalUnit.text = ""
+            totalNote.text = ""
             recentTitle.visibility = android.view.View.GONE
             recentStrip.removeAllViews()
-            return
-        }
-        if (findTargets != null) {
-            totalText.text = getString(R.string.find_title, findLabel)
+            finishButton.visibility = android.view.View.GONE
+            undoButton.visibility = if (task == Task.VERIFY) android.view.View.VISIBLE else android.view.View.GONE
+            if (task == Task.VERIFY) undoButton.setText(R.string.by_eye)
+            (undoButton.layoutParams as android.view.ViewGroup.MarginLayoutParams).marginEnd = 0
             suspectsText.visibility = android.view.View.VISIBLE
-            suspectsText.text = if (foundTracks.isEmpty()) getString(R.string.find_hint) else getString(R.string.find_found, foundTracks.size)
-            recentTitle.visibility = android.view.View.GONE
-            recentStrip.removeAllViews()
+            when (task) {
+                Task.VERIFY -> {
+                    val r = verifying
+                    totalText.text = listOfNotNull(r?.model ?: r?.digits, r?.color, r?.size).joinToString(" · ")
+                    suspectsText.setText(if (unknownBarcode == null) R.string.verify_hint else R.string.verify_reading_label)
+                }
+                Task.FIND -> {
+                    totalText.text = findLabel
+                    suspectsText.text = if (foundTracks.isEmpty()) getString(R.string.find_hint) else getString(R.string.find_found, foundTracks.size)
+                }
+                else -> {
+                    totalText.setText(R.string.lookup_title)
+                    suspectsText.setText(R.string.lookup_hint)
+                }
+            }
             refreshStatus()
             return
         }
         if (mapMode) {
             val open = recorder.open
             val layout = app.locations.layout
-            totalText.text = if (open == null) getString(R.string.map_scan_label) else getString(R.string.map_column, layout.short(open), recorder.labelCount)
+            totalText.text = recorder.labelCount.toString()
+            totalUnit.text = getString(R.string.unit_labels)
+            totalNote.text = ""
             suspectsText.visibility = android.view.View.VISIBLE
             suspectsText.text = when {
                 open == null -> getString(R.string.row_hint_none)
@@ -977,7 +1065,9 @@ class MainActivity : AppCompatActivity() {
             return
         }
         val session = app.session
-        totalText.text = getString(R.string.counts, session.total(), session.variants())
+        totalText.text = session.total().toString()
+        totalUnit.text = getString(R.string.unit_boxes)
+        totalNote.text = getString(R.string.variants, session.variants())
         val unread = session.unreadable()
         val uncounted = session.uncounted()
         suspectsText.visibility = if (unread + uncounted > 0) android.view.View.VISIBLE else android.view.View.GONE
@@ -989,8 +1079,11 @@ class MainActivity : AppCompatActivity() {
     /** "Scanning" / "Paused" in the top pill; while paused the camera view is dimmed and says so. */
     private fun showScanState() {
         val scanning = pipeline.scanning
-        statePill.setText(if (scanning) R.string.state_scanning else R.string.state_paused)
-        statePill.setTextColor(ContextCompat.getColor(this, if (scanning) R.color.ok else R.color.busy))
+        statePill.text = when {
+            !scanning -> getString(R.string.state_paused)
+            mapMode -> getString(R.string.sweep_direction)
+            else -> ""
+        }
         pausedOverlay.visibility = if (scanning) android.view.View.GONE else android.view.View.VISIBLE
     }
 
@@ -1007,36 +1100,28 @@ class MainActivity : AppCompatActivity() {
         val density = resources.displayMetrics.density
         for ((i, e) in recent.withIndex()) {
             val n = app.session.countOf(e.value)
-            val color = when {
-                e.sent -> R.color.ok
-                app.keyboard.isQueued(e.id) -> R.color.busy
-                else -> R.color.text_dim
-            }
-            // A capsule per barcode: a dot in the status colour, the digits, "×n" when repeated.
-            val dot = android.graphics.drawable.GradientDrawable().apply {
-                shape = android.graphics.drawable.GradientDrawable.OVAL
-                setColor(ContextCompat.getColor(this@MainActivity, color))
-                setSize((8 * density).toInt(), (8 * density).toInt())
-            }
+            // The digits as on the box; green once typed into the PC, quiet while waiting.
             val chip = TextView(this).apply {
-                text = if (n > 1) "${BarcodeText.tail(e.value)}  ×$n" else BarcodeText.tail(e.value)
+                text = if (n > 1) "${BarcodeText.tail(e.value)} ×$n" else BarcodeText.tail(e.value)
                 textSize = if (i == 0) 20f else 16f
-                setTypeface(typeface, android.graphics.Typeface.BOLD)
-                setTextColor(if (i == 0) 0xFFFFFFFF.toInt() else 0xCCFFFFFF.toInt())
-                setCompoundDrawablesRelativeWithIntrinsicBounds(dot, null, null, null)
-                compoundDrawablePadding = (8 * density).toInt()
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    cornerRadius = 999 * density
-                    setColor(if (i == 0) 0x40FFFFFF else 0x26FFFFFF)
-                }
-                setPadding((14 * density).toInt(), (7 * density).toInt(), (14 * density).toInt(), (7 * density).toInt())
+                fontFeatureSettings = "tnum"
+                if (i == 0) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setTextColor(
+                    ContextCompat.getColor(
+                        this@MainActivity,
+                        when {
+                            e.sent -> R.color.ok
+                            i == 0 && !app.keyboard.isQueued(e.id) -> R.color.ink
+                            else -> R.color.mut
+                        },
+                    ),
+                )
             }
             recentStrip.addView(
                 chip,
                 android.widget.LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply { marginEnd = (8 * density).toInt() },
+                ).apply { marginEnd = (16 * density).toInt() },
             )
         }
     }
@@ -1054,14 +1139,109 @@ class MainActivity : AppCompatActivity() {
     // ---- Map mode (location labels) -----------------------------------------------------------
 
     private fun showMode() {
-        val (text, color) = when {
-            findTargets != null -> R.string.task_find to 0xCC8A5A00.toInt()
-            task == Task.LOOKUP -> R.string.task_lookup to 0x66000000
-            mapMode -> R.string.task_map to 0xCC1565C0.toInt()
-            else -> R.string.task_count to 0x66000000
+        val open = recorder.open
+        modeChip.text = when {
+            findTargets != null -> getString(R.string.task_find)
+            task == Task.LOOKUP -> getString(R.string.task_lookup)
+            task == Task.VERIFY -> getString(R.string.verify_scan)
+            mapMode && open != null -> app.locations.layout.short(open)
+            mapMode -> getString(R.string.task_map)
+            else -> getString(R.string.task_count)
         }
-        modeChip.setText(text)
-        modeChip.chipBackgroundColor = android.content.res.ColorStateList.valueOf(color)
+    }
+
+    // ---- The box for a request -----------------------------------------------------------------
+
+    /**
+     * A box was read: the one asked for? When nothing is known about its barcode, the label gets
+     * [LABEL_WAIT_MS] to be read first ([first]).
+     */
+    internal fun judge(barcode: String, first: Boolean = false) {
+        val r = verifying ?: return
+        if (result.value != null || (first && unknownBarcode == barcode)) return
+        app.locations.query({ dao -> listOfNotNull(dao.model(barcode)) }) { found ->
+            if (isFinishing || isDestroyed || result.value != null) return@query
+            val model = found.firstOrNull()
+            if (model == null && first) {
+                unknownBarcode = barcode
+                refreshCounts()
+                ticker.postDelayed({ if (unknownBarcode == barcode) judge(barcode) }, LABEL_WAIT_MS)
+                return@query
+            }
+            unknownBarcode = null
+            val box = model?.let { com.sweepscan.request.BoxCheck.Box(it.modelDigits, it.color, it.size) }
+            val verdict = com.sweepscan.request.BoxCheck.check(r.digits.orEmpty(), r.color, r.size, box)
+            app.logger.logEvent("verify", mapOf("value" to barcode, "result" to verdict.name))
+            if (pipeline.scanning) toggleScanning()
+            if (verdict == com.sweepscan.request.BoxCheck.Result.MATCH) {
+                tone?.startTone(ToneGenerator.TONE_PROP_ACK, 150)
+                vibrate()
+            } else {
+                tone?.startTone(ToneGenerator.TONE_PROP_NACK, 300)
+                vibrateTwice()
+            }
+            show(CameraResult.Verdict(r, verdict, model?.let { CameraResult.Verdict.Box(it.model, it.color, it.size) }))
+        }
+    }
+
+    private fun askByEye() {
+        val r = verifying ?: return
+        if (pipeline.scanning) toggleScanning()
+        unknownBarcode = null
+        show(CameraResult.ByEye(r))
+    }
+
+    /** [size]: another size than asked is sent; the answer names it. */
+    private fun sent(size: String?) {
+        val r = verifying ?: return
+        Requests.finishSoon(this, r.id, Requests.Status.SENT, size = size)
+        com.sweepscan.ui.theme.NavTargets.go(this, com.sweepscan.ui.theme.NavTab.JOBS)
+        finish()
+    }
+
+    private fun scanAgain() {
+        show(null)
+        unknownBarcode = null
+        if (!pipeline.scanning) toggleScanning()
+        refreshCounts()
+    }
+
+    internal fun show(r: CameraResult?) {
+        result.value = r
+        // The answer says what to do; "paused" under it would only distract.
+        pausedOverlay.visibility = if (r == null && !pipeline.scanning) android.view.View.VISIBLE else android.view.View.GONE
+        resultPanel.visibility = if (r == null) android.view.View.GONE else android.view.View.VISIBLE
+        // TalkBack and taps stay on the panel.
+        findViewById<android.view.View>(R.id.bottom_bar).importantForAccessibility =
+            if (r == null) android.view.View.IMPORTANT_FOR_ACCESSIBILITY_AUTO else android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+    }
+
+    @androidx.compose.runtime.Composable
+    private fun ResultContent() {
+        when (val r = result.value) {
+            null -> Unit
+            is CameraResult.Verdict -> VerdictPanel(r, onSent = ::sent, onAgain = ::scanAgain)
+            is CameraResult.ByEye -> ByEyePanel(r.request, onSent = { sent(null) }, onBack = ::scanAgain)
+            is CameraResult.Unread -> UnreadPanel(
+                r, app.locations.layout,
+                onShow = { rowUnread = 0; pipeline.unreadShots.clear(); show(null); if (!pipeline.scanning) toggleScanning() },
+                onSkip = { show(null); closeColumn(finished = true) },
+            )
+            is CameraResult.Changes -> ChangesPanel(
+                r, app.locations.layout,
+                onNext = { show(null); if (r.next != null) openRow(r.next) else pickRow() },
+                onAgain = {
+                    // Taken back: the row shows what it held before, and opens again from the start.
+                    app.locations.undoSweep(r.saved.sweepId) { if (!isFinishing) { show(null); openRow(r.saved.code) } }
+                },
+                onDone = ::finish,
+            )
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun vibrateTwice() {
+        getSystemService(Vibrator::class.java)?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 90, 90, 90), -1))
     }
 
     /** The row after the last one swept (or the first): the usual next step of a walk. */
@@ -1087,7 +1267,8 @@ class MainActivity : AppCompatActivity() {
             is ColumnRecorder.Event.Opened -> {
                 e.closed?.let(::save)
                 lastRow = code
-                pipeline.requestReset(reportSuspects = false)
+                rowUnread = 0
+                pipeline.requestReset(reportSuspects = false, newRow = true)
                 overlay.clear()
                 app.logger.logEvent("column", mapOf("code" to code.text, "picked" to true))
                 Toast.makeText(this, getString(R.string.row_started, app.locations.layout.describe(code)), Toast.LENGTH_LONG).show()
@@ -1114,8 +1295,9 @@ class MainActivity : AppCompatActivity() {
                 is ColumnRecorder.Event.Opened -> {
                     e.closed?.let(::save)
                     // Fresh tracking for the new column: boxes of the last one must not carry over.
-                    pipeline.requestReset(reportSuspects = false)
+                    pipeline.requestReset(reportSuspects = false, newRow = true)
                     overlay.clear()
+                    rowUnread = 0
                     app.logger.logEvent("column", mapOf("code" to code.text))
                     lastRow = code
                     tone?.startTone(ToneGenerator.TONE_PROP_ACK, 220)
@@ -1202,7 +1384,13 @@ class MainActivity : AppCompatActivity() {
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
 
-    /** Pause / finish / mode change: the open column is done. */
+    /** Tests: a label read in the open row (no camera picture on an emulator). */
+    @androidx.annotation.VisibleForTesting
+    internal fun countForTest(barcode: String) {
+        recorder.onBox(barcode)
+        refreshCounts()
+    }
+
     /** Pause / finish / leaving: the open row is done. [finished] = the operator pressed Finish. */
     private fun closeColumn(finished: Boolean = false) {
         val open = recorder.open
@@ -1237,28 +1425,22 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** After Finish: what was saved and changed, Undo, and one tap to the next row. */
+    /** After Finish: what was saved and changed, the way back, and one tap to the next row. */
     private fun showFinished(saved: com.sweepscan.location.LocationStore.Saved) {
         val layout = app.locations.layout
         val next = RowListActivity.nextAfter(layout, saved.code)
-        val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.row_saved_title, layout.describe(saved.code), saved.labels))
-            .setMessage(
-                DiffText.summary(this, saved.diff) +
-                    if (saved.unknown > 0) "\n\n" + getString(R.string.row_unknown_models, saved.unknown) else "",
-            )
-            .setNeutralButton(R.string.undo) { _, _ ->
-                app.locations.undoSweep(saved.sweepId) {
-                    Toast.makeText(this, getString(R.string.map_undone, layout.short(saved.code)), Toast.LENGTH_LONG).show()
-                }
+        app.locations.query({ dao ->
+            val diff = saved.diff
+            fun line(barcode: String, added: Boolean): CameraResult.Changes.Line {
+                val m = dao.model(barcode)
+                val other = if (added) diff.elsewhere[barcode]?.firstOrNull() else dao.findByBarcode(barcode).map { it.code }.firstOrNull { it != saved.code }
+                return CameraResult.Changes.Line(m?.model ?: barcode, m?.let { listOfNotNull(it.color, it.size).joinToString(" ") }, added, other?.takeIf { layout.contains(it) })
             }
-            .setNegativeButton(R.string.row_done) { _, _ -> finish() }
-        if (next != null) {
-            dialog.setPositiveButton(getString(R.string.row_next, layout.short(next))) { _, _ -> openRow(next) }
-        } else {
-            dialog.setPositiveButton(R.string.row_pick_other) { _, _ -> pickRow() }
+            // Gone for good first; those that turned up in another row after them.
+            diff.removed.keys.map { line(it, false) }.sortedBy { it.elsewhere != null } + diff.added.keys.map { line(it, true) }
+        }) { lines ->
+            if (!isFinishing && !isDestroyed) show(CameraResult.Changes(saved, lines, next))
         }
-        dialog.setCancelable(false).show()
     }
 
     // ---- PC (Bluetooth keyboard) -------------------------------------------------------------
@@ -1282,6 +1464,13 @@ class MainActivity : AppCompatActivity() {
         const val EXTRA_BARCODE = "barcode"
         /** Map task: the row to open ("B-3"). */
         const val EXTRA_ROW = "row"
+        /** Verify task: the request whose box is read. */
+        private const val EXTRA_REQUEST_ID = "request_id"
+        private const val LABEL_WAIT_MS = 1800L
+
+        /** The camera on the box for a request ("Kutuyu okut"). */
+        fun verifyIntent(context: android.content.Context, request: Long): Intent =
+            intent(context, Task.VERIFY).putExtra(EXTRA_REQUEST_ID, request)
 
         fun intent(context: android.content.Context, task: Task): Intent =
             Intent(context, MainActivity::class.java).putExtra(EXTRA_TASK, task.name)
@@ -1301,6 +1490,8 @@ class MainActivity : AppCompatActivity() {
         const val BLUR_HINT_PX = 3f
         const val HINT_HYSTERESIS_MS = 300L
         /** A location label must be within this share of the picture width from its centre. */
+        /** A frame comes every ~33 ms; after this long the camera gives none. */
+        const val FINISH_WAIT_MS = 600L
         const val LABEL_CENTRE_SHARE = 0.22f
         const val WARN_EVERY_MS = 2500L
     }

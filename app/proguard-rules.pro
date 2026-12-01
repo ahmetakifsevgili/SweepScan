@@ -11,6 +11,3 @@
 
 # zxing-cpp and ML Kit bring their own consumer rules (-keep class zxingcpp.** …).
 
-# Filament: its JNI code creates and calls Java objects (callbacks, buffers) by name.
--keep class com.google.android.filament.** { *; }
--dontwarn com.google.android.filament.**

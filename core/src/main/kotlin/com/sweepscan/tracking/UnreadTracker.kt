@@ -21,7 +21,7 @@ internal class UnreadTracker(
     private val rememberMs: Long,
     private val rememberMaxMs: Long,
 ) {
-    private class Ghost(var box: Box, var lastSeenMs: Long, var frames: Int) {
+    class Ghost(val id: Int, var box: Box, var lastSeenMs: Long, var frames: Int) {
         var seenThisFrame = true
     }
 
@@ -30,9 +30,15 @@ internal class UnreadTracker(
     private val ghosts = mutableListOf<Ghost>()
     private val reported = mutableListOf<Reported>()
 
+    private var nextId = 1
+
     val count: Int get() = ghosts.size
 
-    fun boxes(): List<Pair<Box, Boolean>> = ghosts.map { it.box to it.seenThisFrame }
+    /** The labels reported in the last [update] or [flush]. */
+    var ended: List<Int> = emptyList()
+        private set
+
+    fun followed(): List<Ghost> = ghosts
 
     /**
      * @param located located-only detections no real track used this frame
@@ -71,22 +77,23 @@ internal class UnreadTracker(
             g.seenThisFrame = true
         }
         for ((i, b) in located.withIndex()) {
-            if (!used[i] && readable.none { overlaps(b, it) }) ghosts += Ghost(b, nowMs, if (fullyVisible(b)) 1 else 0)
+            if (!used[i] && readable.none { overlaps(b, it) }) ghosts += Ghost(nextId++, b, nowMs, if (fullyVisible(b)) 1 else 0)
         }
 
         reported.removeAll { r ->
             val age = nowMs - r.atMs
             age > rememberMaxMs || (age > rememberMs && hypot(viewX - r.viewX, viewY - r.viewY) >= holdPx)
         }
-        var expired = 0
+        val expired = ArrayList<Int>()
         val iterator = ghosts.iterator()
         while (iterator.hasNext()) {
             val g = iterator.next()
             if (nowMs - g.lastSeenMs <= lostTimeoutMs) continue
-            if (g.frames >= minFrames && report(g, nowMs, viewX, viewY)) expired++
+            if (g.frames >= minFrames && report(g, nowMs, viewX, viewY)) expired += g.id
             iterator.remove()
         }
-        return expired
+        ended = expired
+        return expired.size
     }
 
     /** See [BarcodeTracker.applyZoom]; [offsetX]/[offsetY] = the current scene offset. */
@@ -99,10 +106,10 @@ internal class UnreadTracker(
 
     /** Ends tracking (pause/reset): live ghosts with enough frames count as unread. */
     fun flush(nowMs: Long = 0L, viewX: Float = 0f, viewY: Float = 0f): Int {
-        val n = ghosts.count { it.frames >= minFrames && report(it, nowMs, viewX, viewY) }
+        ended = ghosts.filter { it.frames >= minFrames && report(it, nowMs, viewX, viewY) }.map { it.id }
         ghosts.clear()
         reported.clear()
-        return n
+        return ended.size
     }
 
     /** False if this spot was already reported. */

@@ -27,7 +27,7 @@ gerekir, yani yaklaşık 0,025 kontör. Kontörün TL karşılığını bulamad�
 
 Merhaba,
 
-Viaport mağazasının deposunda çalışıyorum. Mesut Bey'in onayıyla, gelen sevkiyatları tek tek barkod
+Viaport mağazasının deposunda çalışıyorum. Mağaza yönetiminin onayıyla, gelen sevkiyatları tek tek barkod
 okutmak yerine telefon kamerasıyla toplu sayan bir uygulama geliştiriyorum (SweepScan). Şu an uygulama
 saydığı barkodları Bluetooth klavye gibi DİA'daki "Stok transfer" ekranına yazıyor. Daha güvenli
 olması için DİA'nın kendi Web Servis API'sini kullanmak istiyorum.

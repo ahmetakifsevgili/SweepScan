@@ -147,7 +147,7 @@ class ShelfMemory(context: Context) {
             c.drawRoundRect(ring, 10f / scale, 10f / scale, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE
                 strokeWidth = stroke
-                color = 0xFFFFB300.toInt()
+                color = 0xFFFFD400.toInt()
             })
             return out
         }

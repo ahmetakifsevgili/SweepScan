@@ -385,7 +385,7 @@ class LocationActivity : AppCompatActivity() {
             results.addView(section(getString(R.string.ov_next)))
             for (c in next) {
                 val seen = last[c]
-                results.addView(row(layout.short(c), layout.describe(c), null, if (seen == null) getString(R.string.ov_never) else ago(seen), codeColor = if (seen == null) 0xFFFFFFFF.toInt() else 0xFFB0B8C1.toInt()) { showColumn(c) })
+                results.addView(row(layout.short(c), layout.describe(c), null, if (seen == null) getString(R.string.ov_never) else ago(seen), codeColor = if (seen == null) getColor(R.color.ink) else getColor(R.color.mut)) { showColumn(c) })
             }
             if (recent.isNotEmpty()) {
                 results.addView(section(getString(R.string.ov_recent)))
@@ -413,7 +413,10 @@ class LocationActivity : AppCompatActivity() {
             val nearest = rows.map { it.code }.distinct().minByOrNull { RouteFinder.route(layout, it)?.length ?: Float.MAX_VALUE }
             HomeActivity.addRecent(this, query.text?.toString().orEmpty(), nearest?.let { layout.short(it) })
         }
-        renderSearch(null)
+        // Opened from the find screen for one of the places.
+        val place = intent.getStringExtra(EXTRA_PLACE)?.let { LocationCode.parseText(it) }
+        intent.removeExtra(EXTRA_PLACE)
+        renderSearch(place)
     }
 
     /** The answer first: the chosen (by default the nearest) place in a big card, the rest below. */
@@ -496,7 +499,7 @@ class LocationActivity : AppCompatActivity() {
         for ((code, items) in others) {
             val seen = items.maxOf { it.seenAt }
             val where = listOfNotNull(layout.describe(code), place[code]).joinToString(" · ")
-            results.addView(row(layout.short(code), sizesText(items), where, ago(seen), codeColor = PlanView.TARGET, stale = isOld(seen)) {
+            results.addView(row(layout.short(code), sizesText(items), where, ago(seen), codeColor = getColor(R.color.ink), stale = isOld(seen)) {
                 renderSearch(code)
             })
         }
@@ -571,12 +574,8 @@ class LocationActivity : AppCompatActivity() {
             text = pos
             visibility = if (pos.isEmpty()) View.GONE else View.VISIBLE
         }
-        // The flight to the shelf in 3D; built with the shelf photo when there is one.
-        val scene3d = sceneCard(v, code, along, shelfNo)
         val latestShot = app.shelf.latest(barcodes, code)
-        if (latestShot == null) scene3d?.invoke(null)
         latestShot?.let { shot -> app.shelf.decode(shot) { bmp ->
-            scene3d?.invoke(bmp)
             if (bmp == null || isDestroyed) return@decode
             v.findViewById<View>(R.id.answer_photo_box).visibility = View.VISIBLE
             v.findViewById<android.widget.ImageView>(R.id.answer_photo).apply {
@@ -649,33 +648,6 @@ class LocationActivity : AppCompatActivity() {
             .setView(image)
             .setPositiveButton(android.R.string.ok, null)
             .show()
-    }
-
-    /**
-     * Adds the 3D flight to an answer card [card]; returns the function that builds it (with the
-     * shelf photo, or null) off the main thread, or null where 3D cannot run.
-     */
-    private fun sceneCard(card: View, code: LocationCode, along: Float?, shelf: Int?): ((android.graphics.Bitmap?) -> Unit)? {
-        if (!com.sweepscan.twin.ShelfSceneView.supported(this) || !com.sweepscan.twin.ShelfScene.init()) return null
-        val box = card.findViewById<android.widget.FrameLayout>(R.id.answer_scene_box)
-        box.visibility = View.VISIBLE
-        val view = com.sweepscan.twin.ShelfSceneView(this)
-        view.onFirstFrame = { card.findViewById<View>(R.id.answer_scene_wait).visibility = View.GONE }
-        box.addView(view, 0, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
-        val layout = store.layout
-        var started = false
-        return { photo ->
-            if (!started) {
-                started = true
-                Thread {
-                    val prepared = runCatching { com.sweepscan.twin.ShelfShot.prepare(layout, code, along, shelf, photo) }.getOrNull()
-                    runOnUiThread {
-                        if (isDestroyed) return@runOnUiThread
-                        if (prepared == null) box.visibility = View.GONE else view.show(prepared)
-                    }
-                }.start()
-            }
-        }
     }
 
     /** Chooses one of the search hits: ring, route, front view; the sheet stays in search mode. */
@@ -782,7 +754,7 @@ class LocationActivity : AppCompatActivity() {
                 val name = if (known) key else getString(R.string.loc_model_unknown) + " · …" + key.takeLast(5)
                 val sizes = sizesText(list)
                 val f = RowPosition.fraction(list.minOf { it.firstOrder }, list.maxOf { maxOf(it.lastOrder, it.firstOrder) }, list.first().total ?: 0)
-                results.addView(row("${i + 1}.", name, sizes, zoneText(f), codeColor = 0xFFB0B8C1.toInt()) {
+                results.addView(row("${i + 1}.", name, sizes, zoneText(f), codeColor = getColor(R.color.mut)) {
                     query.setText(list.first().model ?: list.first().barcode)
                 })
             }
@@ -790,7 +762,7 @@ class LocationActivity : AppCompatActivity() {
             for ((i, s) in sweeps.take(HISTORY_COUNT).withIndex()) {
                 val previous = sweeps.getOrNull(i + 1)
                 val diff = SweepDiff.of(previous?.let { lines[it.id] }, lines[s.id].orEmpty())
-                results.addView(row(dateShort(s.finishedAt), getString(R.string.labels_read, lines[s.id].orEmpty().size), DiffText.summary(this, diff), if (i == 0) getString(R.string.col_current) else "", codeColor = 0xFFB0B8C1.toInt(), codeMono = false) {})
+                results.addView(row(dateShort(s.finishedAt), getString(R.string.labels_read, lines[s.id].orEmpty().size), DiffText.summary(this, diff), if (i == 0) getString(R.string.col_current) else "", codeColor = getColor(R.color.mut), codeMono = false) {})
             }
         }
     }
@@ -870,11 +842,11 @@ class LocationActivity : AppCompatActivity() {
         results.removeAllViews()
         for ((i, code) in order.withIndex()) {
             val item = app.pickList.first { it.code == code }
-            val view = row("${i + 1}  ${layout.short(code)}", item.label, layout.describe(code), getString(R.string.pick_done), codeColor = PlanView.TARGET) {
+            val view = row("${i + 1}  ${layout.short(code)}", item.label, layout.describe(code), getString(R.string.pick_done), codeColor = getColor(R.color.ink)) {
                 showColumn(code)
             }
             view.findViewById<TextView>(R.id.row_meta).apply {
-                setTextColor(PlanView.ROUTE)
+                setTextColor(getColor(R.color.act))
                 setTypeface(typeface, Typeface.BOLD)
                 setPadding(24, 24, 0, 24)
                 setOnClickListener {
@@ -1084,7 +1056,7 @@ class LocationActivity : AppCompatActivity() {
 
     private fun section(text: String) = TextView(this).apply {
         this.text = text
-        setTextColor(0xFFE3E8ED.toInt())
+        setTextColor(getColor(R.color.ink))
         textSize = 15f
         setTypeface(typeface, Typeface.BOLD)
         setPadding(4, (18 * resources.displayMetrics.density).toInt(), 4, 2)
@@ -1092,13 +1064,13 @@ class LocationActivity : AppCompatActivity() {
 
     private fun note(text: String) = TextView(this).apply {
         this.text = text
-        setTextColor(0xFFB0B8C1.toInt())
+        setTextColor(getColor(R.color.mut))
         textSize = 13f
         setPadding(4, (16 * resources.displayMetrics.density).toInt(), 4, 0)
     }
 
     private fun row(
-        code: String, title: String, sub: String?, meta: String, codeColor: Int = 0xFFFFFFFF.toInt(),
+        code: String, title: String, sub: String?, meta: String, codeColor: Int = getColor(R.color.ink),
         stale: Boolean = false, codeMono: Boolean = true, onClick: () -> Unit,
     ): View {
         val v = LayoutInflater.from(this).inflate(R.layout.item_row, results, false)
@@ -1116,8 +1088,8 @@ class LocationActivity : AppCompatActivity() {
             visibility = if (sub.isNullOrEmpty()) View.GONE else View.VISIBLE
         }
         v.findViewById<TextView>(R.id.row_meta).apply {
-            text = meta + if (stale) " ⚠" else ""
-            if (stale) setTextColor(0xFFFFB74D.toInt())
+            text = meta + if (stale) " !" else ""
+            if (stale) setTextColor(getColor(R.color.bad))
         }
         v.setOnClickListener { onClick() }
         return v
@@ -1127,6 +1099,8 @@ class LocationActivity : AppCompatActivity() {
         const val EXTRA_QUERY = "query"
         /** The query is a barcode just read by the camera. */
         const val EXTRA_SCANNED = "scanned"
+        /** With [EXTRA_QUERY]: the place ("B-3-01") to choose among the hits. */
+        const val EXTRA_PLACE = "place"
         /** Opened for this request (its id): the answer card offers Gönderdim / Yok. */
         const val EXTRA_REQUEST = "request"
         /** Open with the keyboard up. */

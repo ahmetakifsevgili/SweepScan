@@ -38,7 +38,7 @@ object SendNotification {
         )
         val n: Notification = if (Build.VERSION.SDK_INT >= 36) {
             val style = Notification.ProgressStyle()
-                .setProgressSegments(listOf(Notification.ProgressStyle.Segment(total.coerceAtLeast(1)).setColor(0xFFC6E81B.toInt())))
+                .setProgressSegments(listOf(Notification.ProgressStyle.Segment(total.coerceAtLeast(1)).setColor(0xFF0B4FB3.toInt())))
                 .setProgress(done.coerceAtMost(total))
                 .setStyledByProgress(true)
             Notification.Builder(c, CHANNEL)

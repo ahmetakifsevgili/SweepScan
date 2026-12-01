@@ -17,6 +17,25 @@ object LocationAnswer {
         val places: Int,
     )
 
+    /** Another model in the same size, on a shelf now. */
+    data class Near(val model: String, val color: String?, val size: String)
+
+    /**
+     * When [model] is not there in [size]: models of the same group (the code's first part) seen in that
+     * size, the closest codes first. Runs on the database thread.
+     */
+    fun near(dao: LocationDao, layout: SiteLayout, model: String, size: String, max: Int = 4): List<Near> {
+        val group = model.substringBefore(' ', "")
+        if (group.isEmpty()) return emptyList()
+        val digits = model.filter { it.isDigit() }
+        val number = digits.toLongOrNull() ?: return emptyList()
+        return dao.nearModels("$group ", size, digits).filter { layout.contains(it.code) }
+            .mapNotNull { s -> s.model?.let { Near(it, s.color, size) } }
+            .distinct()
+            .sortedBy { n -> n.model.filter { it.isDigit() }.toLongOrNull()?.let { kotlin.math.abs(it - number) } ?: Long.MAX_VALUE }
+            .take(max)
+    }
+
     /** Runs on the database thread. */
     fun find(dao: LocationDao, layout: SiteLayout, digits: String): Answer? {
         val rows = dao.findByModel(digits).filter { layout.contains(it.code) }

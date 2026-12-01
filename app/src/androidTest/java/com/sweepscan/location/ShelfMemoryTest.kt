@@ -73,13 +73,13 @@ class ShelfMemoryTest {
         assertNotNull(img)
         assertTrue("size ${img.width}×${img.height}", img.width in 200..560 && img.height in 100..560)
         assertTrue(shot.file.length() < 120_000)
-        // The amber frame is drawn around the label.
-        var amber = 0
+        // The yellow frame (#FFD400, "looked for") is drawn around the label.
+        var yellow = 0
         for (y in 0 until img.height step 2) for (x in 0 until img.width step 2) {
             val p = img.getPixel(x, y)
-            if (Color.red(p) > 220 && Color.green(p) in 150..200 && Color.blue(p) < 60) amber++
+            if (Color.red(p) > 220 && Color.green(p) in 180..235 && Color.blue(p) < 80) yellow++
         }
-        assertTrue("amber $amber", amber > 50)
+        assertTrue("yellow $yellow", yellow > 50)
 
         // The answer card for the model shows the photo and the shelf.
         val store = app.locations

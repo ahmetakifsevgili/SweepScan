@@ -2,6 +2,86 @@
 
 All notable changes, newest first. Versions follow the app's `versionName`.
 
+## 4.1.1 — 2026-12-01
+
+- **Labels in view unread when a row is finished** are counted and shown too; before, only labels that
+  had left the picture were.
+- **A pause in the middle of a row** no longer drops the pictures of boxes seen but not read.
+- **Phone numbers written in the group** ("0532 123 45 67") are not taken for a model code.
+
+## 4.1.0 — 2026-12-01
+
+- **Voice notes become requests.** WhatsApp → long press the voice message → *Paylaş* → SweepScan:
+  the note is written down on the phone (ML Kit speech recognition, basic mode, Android 12+; the
+  sound is not uploaded), matched with the models the depot knows, and opens as a request after one
+  tap. Nothing is taken by itself: a code that differs by one digit is only offered. The note can be
+  played, and where it cannot be written down the code is typed or said. A note answers the waiting
+  voice request of its length.
+- **Codes are found however they were cut** (`SpokenCode` in core): "0209 13 243 46", "iki yüz dokuz on
+  üç bin iki yüz kırk üç kırk altı". Before, the size was glued to the code.
+- **Messages without a code are kept** ("siyah bot 41"): two of a colour, a kind of shoe and a size, in
+  a short message. The request waits for its code; the size and colour are kept.
+- **Shop phone, "not there":** also the closest codes of the same group the depot has in that size.
+- **Boxes seen but not read** are shown with their pictures before a row is saved.
+
+## 4.0.0 — 2026-12-01
+
+- **A new design, from the stock room's own signs.** The label on a box (code, colour, size) and
+  the plate at the end of a row (depot, row, shelf; yellow only for the one looked for) on a flat
+  light ground, lists ruled by lines, one blue action per screen. *Kil* and *Basic* are gone; dark
+  is in *Ayarlar → Görünüm*. Text is Atkinson Hyperlegible Next (0 and O, 1 and l never look
+  alike), plates are Barlow Condensed; both are bundled, OFL licences in `docs/fonts`.
+- **Three tabs.** *İşler* joins search and requests: the longest waiting request is on top with the
+  plate of its place, red after ten minutes. *Raflar* has the rows, the map and the labels.
+  *Sevkiyat* is the delivery.
+- **The box is read before "Gönderdim".** *Kutuyu okut* says right box, wrong size, wrong colour,
+  wrong model or barcode not known (one sound, two buzzes for wrong). A label that cannot be read
+  is compared by eye; another size can be sent as that size, and the answer then names it. Can be
+  switched off in the settings (then *Gönderdim* is one tap). Rules in `BoxCheck` (core).
+- **Five seconds to take it back.** Until then nothing is stored and neither the group nor the shop
+  phone hears of it; leaving the app sends it at once.
+- **"Yok" asks why** and shows the model's other places first. "Another size is there" does not
+  mark the row as wrong.
+- **After a sweep**, what changed is a list: gone first, "now in B-7" when it turned up elsewhere;
+  *Baştan geç* takes the sweep back. Labels seen but not read are asked about before saving.
+- **Shipment in steps:** three things to check on the PC, five seconds, the barcode being typed to
+  compare by eye, one question when the link breaks mid-line, and DİA's line count at the end.
+- **Shop phone:** a code without a size asks for the size (those not seen are struck through);
+  "not there" offers the sizes that are; without the depot's Wi-Fi a request waits and goes by
+  itself.
+- **First start** asks one question: depot or shop floor.
+- The camera's line style carries the meaning: solid read, dashed reading, struck through not read.
+- 55 device tests pass on the Android 16 emulator (R8 build; `RequestFlowTest` is new); an update from
+  3.2.0 keeps the map, the models and the sweeps.
+
+## 3.2.0 — 2026-11-20
+
+- **New look, two styles.** Every screen is redrawn in "field mode": dark, big numbers, one warm
+  amber accent, and a place written the way it is said, "3·7" (row·column). *Ayarlar → Görünüm*
+  chooses between **Kil** (the default: soft raised cards and buttons lit from the top left,
+  pressed ones sink in, the search field is pressed into the screen) and **Basic** (flat). The
+  change applies at once on every open screen.
+- **Bottom bar with four jobs:** Bul, Tara, Talepler, Sevkiyat. Each tab brings its screen back
+  instead of stacking a new one; Talepler shows how many wait.
+- **New find screen.** The search field is on top; three digits are enough. The nearest place
+  comes first, big; sizes are one line of chips that scrolls sideways. In the Kil look the shelf is
+  drawn up close with the box looked for sticking out in amber (it springs out a moment after the
+  answer appears); the latest shelf photo sits under it. In the Basic look the photo is the
+  answer, or the column and the shelf as two big numbers when there is no photo yet. Opened from a
+  request it closes it (Gönderdim / Yok). Searching by voice uses the phone's speech recogniser.
+  The map screen stays for the plan, editing rows, labels and pick lists.
+- **Requests:** each card shows where the request came from and how old it is on top, the code and
+  the place ("3·7") big, then Yok · Bakıyorum · Gönderdim.
+- **Sevkiyat** (the review screen) opens from the bar, shows the count big, and has *Kamerayla say*.
+- **The 3D flight is gone** from the phone (Filament removed): the APK is smaller and the answer
+  appears at once. The web panel keeps its own 3D view.
+- The plan is one tap from the home screen, and *Haritada* opens it on the same model and place
+  (route, pick list). A request opens with its size chosen; typing a code leaves one recent search.
+- Checked in `FindScreenTest`: the place and the shelf in Kil, no shelf grid in Basic, a photo and
+  shelf that belong to the model searched, a request closed from the answer, the map
+  on the same place, and the bar moving between the four tabs. 45 device tests pass on the Android
+  16 emulator; an update from 3.1.0 keeps the map, the models, the sweeps and the settings.
+
 ## 3.1.0 — 2026-11-20
 
 - **Updates from the depot phone:** shop-floor phones no longer need the APK sent around. The

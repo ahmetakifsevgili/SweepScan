@@ -7,6 +7,7 @@ import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.View
+import com.sweepscan.R
 import com.sweepscan.location.RackRow
 
 /**
@@ -39,20 +40,21 @@ class FrontView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         val marked = (listOfNotNull(selected) + highlighted).distinct().sorted().take(3)
         contentDescription = when {
             r == null -> null
-            marked.isEmpty() -> context.getString(com.sweepscan.R.string.front_a11y, r.name)
-            else -> context.getString(com.sweepscan.R.string.front_a11y_marked, r.name, marked.joinToString(", "))
+            marked.isEmpty() -> context.getString(R.string.front_a11y, r.name)
+            else -> context.getString(R.string.front_a11y_marked, r.name, marked.joinToString(", "))
         }
         invalidate()
     }
 
+    private fun c(id: Int) = androidx.core.content.ContextCompat.getColor(context, id)
     private val density = resources.displayMetrics.density
-    private val shelf = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PlanView.RACK }
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = PlanView.RACK_OUTLINE; strokeWidth = density }
-    private val hit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = PlanView.TARGET }
-    private val faint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x40FFB300 }
-    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = 0xFFFFFFFF.toInt(); strokeWidth = 2.5f * density }
-    private val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB0B8C1.toInt(); textSize = 12f * density; textAlign = Paint.Align.CENTER }
-    private val numOn = Paint(num).apply { color = PlanView.TARGET; isFakeBoldText = true }
+    private val shelf = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.plan_rack) }
+    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = c(R.color.ink); strokeWidth = density }
+    private val hit = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.hit) }
+    private val faint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = (c(R.color.hit) and 0x00FFFFFF) or 0x40000000 }
+    private val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = c(R.color.ink); strokeWidth = 2f * density }
+    private val num = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c(R.color.mut); textSize = 12f * density; textAlign = Paint.Align.CENTER }
+    private val numOn = Paint(num).apply { color = c(R.color.ink); isFakeBoldText = true }
     private val level = Paint(num).apply { textAlign = Paint.Align.RIGHT; textSize = 11f * density }
     private val rect = RectF()
 

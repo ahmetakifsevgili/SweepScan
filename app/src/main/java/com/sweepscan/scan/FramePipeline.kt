@@ -82,6 +82,10 @@ class FramePipeline(
     /** Warnings still open when tracking is reset (pause / finish); runs on the analysis thread. */
     @Volatile var onSuspects: ((Suspects) -> Unit)? = null
 
+    /** Map mode: pictures of the labels seen but not read ([keepUnread] while a row is open). */
+    val unreadShots = com.sweepscan.tracking.UnreadShots<android.graphics.Bitmap>()
+    @Volatile var keepUnread = false
+
     private val mlKit = MlKitEngine()
     private val zxing = ZxingEngine()
     private val ocr = OcrEngine()
@@ -97,8 +101,11 @@ class FramePipeline(
     val sampledFrames: Int get() = sampler.count
 
     @Volatile var scanning = true
-    @Volatile private var resetRequested = false
-    @Volatile private var discardSuspects = false
+
+    /** [report]: warnings still open count. [newRow]: the pictures kept so far belong to another row. */
+    private class Reset(val report: Boolean, val newRow: Boolean)
+
+    private val pendingReset = java.util.concurrent.atomic.AtomicReference<Reset?>(null)
 
     private var lastFrameMs = 0L
     private var lastZoom: Float? = null
@@ -110,11 +117,12 @@ class FramePipeline(
 
     /**
      * Forget all tracks (e.g. after a pause, when the camera may point anywhere).
-     * [reportSuspects] = false drops the open warnings too (the sweep they belong to was deleted).
+     * [reportSuspects] = false drops the open warnings too (the sweep they belong to was deleted);
+     * [newRow] = true also the pictures of unread labels kept so far.
      */
-    fun requestReset(reportSuspects: Boolean = true) {
-        discardSuspects = !reportSuspects
-        resetRequested = true
+    fun requestReset(reportSuspects: Boolean = true, newRow: Boolean = false) {
+        // Asked twice before the next frame: the later one decides, but a new row stays a new row.
+        pendingReset.updateAndGet { old -> Reset(reportSuspects, newRow || old?.newRow == true) }
     }
 
     override fun analyze(image: ImageProxy) {
@@ -127,13 +135,13 @@ class FramePipeline(
     }
 
     private fun process(image: ImageProxy) {
-        if (resetRequested) {
+        pendingReset.getAndSet(null)?.let { reset ->
             val open = tracker.reset()
-            val reported = !discardSuspects
+            val reported = reset.report
+            // A pause keeps the pictures of labels already reported; a new row starts without any.
+            if (reset.newRow) unreadShots.clear() else unreadShots.end(if (reported) tracker.endedUnread else emptyList())
             if (reported) onSuspects?.invoke(open)
-            discardSuspects = false
             motionEstimator.reset()
-            resetRequested = false
             // Written on this thread so replay sees the reset at the right place between frames.
             logger.logEvent("reset", mapOf("unread" to open.unreadable, "uncounted" to open.uncounted, "reported" to reported))
         }
@@ -178,6 +186,7 @@ class FramePipeline(
         val t4 = SystemClock.elapsedRealtimeNanos()
         lastMotionPx = kotlin.math.hypot(frame.shiftX, frame.shiftY)
         readModelLine(image, frame)
+        if (keepUnread) unreadShots.update(frame.tracks, tracker.endedUnread) { box -> LumaCrop.upright(image, boxAround(box), UNREAD_SHOT_PX) }
         if (frame.newlyCounted.isNotEmpty()) countedHook?.let { hook -> runCatching { hook(image, frame) } }
 
         if (logger.isActive) {
@@ -270,6 +279,10 @@ class FramePipeline(
         if (lines.isNotEmpty()) sink(target.value!!, lines)
     }
 
+    /** The label with its box: wider than the bars, and the lines printed above them. */
+    private fun boxAround(b: com.sweepscan.tracking.Box) =
+        com.sweepscan.tracking.Box(b.left - b.width * 0.6f, b.top - b.height * 2f, b.right + b.width * 0.6f, b.bottom + b.height * 1.2f)
+
     private fun ema(old: Float, new: Float) = if (old == 0f) new else old * 0.9f + new * 0.1f
 
     private companion object {
@@ -278,5 +291,6 @@ class FramePipeline(
         const val MODEL_EVERY = 2
         const val OCR_MAX_MOTION_PX = 8f
         const val ZOOM_TOLERANCE = 0.02f
+        const val UNREAD_SHOT_PX = 420
     }
 }

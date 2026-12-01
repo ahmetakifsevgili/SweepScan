@@ -7,49 +7,38 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -64,20 +53,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
@@ -88,15 +75,31 @@ import com.sweepscan.SweepScanApp
 import com.sweepscan.hid.HidKeyboard
 import com.sweepscan.hid.PauseReason
 import com.sweepscan.location.BarcodeModel
+import com.sweepscan.request.Requests
 import com.sweepscan.session.ScanSession
 import com.sweepscan.tracking.BarcodeRules
+import com.sweepscan.ui.theme.ButtonKind
+import com.sweepscan.ui.theme.CheckRow
+import com.sweepscan.ui.theme.CodeStyle
+import com.sweepscan.ui.theme.EmptyNote
+import com.sweepscan.ui.theme.FlatBar
+import com.sweepscan.ui.theme.Foot
 import com.sweepscan.ui.theme.IconAction
-import com.sweepscan.ui.theme.LocalStatusColors
+import com.sweepscan.ui.theme.ListRow
+import com.sweepscan.ui.theme.NavTab
 import com.sweepscan.ui.theme.Palette
+import com.sweepscan.ui.theme.RowTone
+import com.sweepscan.ui.theme.Say
 import com.sweepscan.ui.theme.SectionLabel
 import com.sweepscan.ui.theme.Space
-import com.sweepscan.ui.theme.SweepCard
+import com.sweepscan.ui.theme.StateWord
+import com.sweepscan.ui.theme.SumStrip
+import com.sweepscan.ui.theme.SweepButton
+import com.sweepscan.ui.theme.SweepTabs
 import com.sweepscan.ui.theme.SweepTheme
+import com.sweepscan.ui.theme.TopLine
+import com.sweepscan.ui.theme.WarnBand
+import com.sweepscan.ui.theme.topLine
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -104,11 +107,15 @@ import java.util.Locale
 import kotlin.math.ceil
 
 /**
- * Review and send ("count first, then send", S6). The count is the hero; every barcode is a card
- * with its model, colour and size when the map knows them (grouped by model), its send state and a
- * − / + stepper; warnings for labels seen but not read; one button types everything into DİA after
- * a countdown, and a progress notification (a Live Update on Android 16) follows the typing.
- * Sending can be paused; an uncertain line stops it until the user checks DİA.
+ * "Sevkiyat": review and send ("count first, then send", S6), one step per screen.
+ *
+ * 1. the count by model, what is doubtful on top;
+ * 2. three things to check on the PC, then five seconds;
+ * 3. typing: one big number, and the barcode being typed to compare by eye;
+ * 4. if the link broke mid-line: one question about DİA's last line, two answers;
+ * 5. done: does DİA show the same number of lines?
+ *
+ * A progress notification (a Live Update on Android 16) follows the typing.
  */
 class SessionActivity : AppCompatActivity() {
 
@@ -120,14 +127,23 @@ class SessionActivity : AppCompatActivity() {
     /** Size of the current send run, for the progress line and the notification. */
     private var runTotal = 0
     private var runSentAtStart = 0
+    private var runStartedMs = 0L
+    private var runEndedMs = 0L
+    private var runUncertain = 0
+
+    /** How far the uncertain line got ("5 of 13 digits"), when known. */
+    private var uncertainDetail: Triple<Long, Int, Boolean>? = null
 
     private val sessionListener: () -> Unit = { refresh() }
     private val keyboardListener = object : HidKeyboard.Listener {
         override fun onStatus(status: HidKeyboard.Status, hostName: String?) = refresh()
         override fun onSent(entryId: Long) = refresh()
         override fun onPauseChanged(reason: PauseReason?) = refresh()
-        override fun onUncertain(entryId: Long, text: String, typed: Int, enterSent: Boolean) =
-            UncertainDialog.show(this@SessionActivity, entryId, typed, enterSent)
+        override fun onUncertain(entryId: Long, text: String, typed: Int, enterSent: Boolean) {
+            uncertainDetail = Triple(entryId, typed, enterSent)
+            runUncertain++
+            refresh()
+        }
         override fun onNotice(notice: HidKeyboard.Notice) = PcControls.showNotice(this@SessionActivity, notice)
     }
 
@@ -135,7 +151,7 @@ class SessionActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         // Losing the foreground drops the keyboard registration mid-send.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        setContent { SweepTheme { ReviewScreen() } }
+        setContent { SweepTheme { ShipScreen() } }
         app.logger.logEvent("review_open", mapOf("boxes" to app.session.total()))
     }
 
@@ -144,7 +160,6 @@ class SessionActivity : AppCompatActivity() {
         app.session.addListener(sessionListener)
         app.keyboard.addListener(keyboardListener)
         app.keyboard.ensureRegistered()
-        app.session.uncertainEntries().firstOrNull()?.let { UncertainDialog.show(this, it.id) }
         refresh()
     }
 
@@ -171,6 +186,7 @@ class SessionActivity : AppCompatActivity() {
             SendNotification.show(this, done, runTotal.coerceAtLeast(done + k.pending), k.pending * k.timing.perBarcodeMs(), k.paused != null)
         } else {
             SendNotification.cancel(this)
+            if (runTotal > 0 && done >= runTotal && runEndedMs == 0L) runEndedMs = System.currentTimeMillis()
         }
     }
 
@@ -186,10 +202,13 @@ class SessionActivity : AppCompatActivity() {
         val waiting: Int,
         val lines: List<LineState>,
         val pcLine: String,
-        val pcConnected: Boolean,
-        val sending: Boolean,
         val paused: Boolean,
-        val pauseVisible: Boolean,
+        /** This run: typed, of how many, minutes left; 0 of 0 when there is none. */
+        val runDone: Int,
+        val runTotal: Int,
+        val minutes: Int,
+        /** The barcode being typed. */
+        val now: String?,
     )
 
     private data class LineState(val line: ScanSession.Line, val queued: Int)
@@ -198,38 +217,36 @@ class SessionActivity : AppCompatActivity() {
         val session = app.session
         val k = app.keyboard
         val unsent = session.unsent()
-        val queued = unsent.count { k.isQueued(it.id) }
-        val pc = when {
-            k.paused == PauseReason.UNCERTAIN -> getString(R.string.sending_stopped_uncertain, session.uncertainCount())
-            k.paused == PauseReason.LINK -> getString(R.string.sending_stopped_link, k.pending)
-            k.pending > 0 -> {
-                val done = (session.sentCount() - runSentAtStart).coerceAtLeast(0)
-                val minutes = ceil(k.pending * k.timing.perBarcodeMs() / 60_000.0).toInt()
-                getString(R.string.sending_progress, done, runTotal.coerceAtLeast(done), minutes)
-            }
-            else -> PcControls.statusLine(this)
-        }
+        val queued = unsent.filter { k.isQueued(it.id) }
+        val done = (session.sentCount() - runSentAtStart).coerceAtLeast(0)
         return Snapshot(
             total = session.total(),
             variants = session.variants(),
             sent = session.sentCount(),
-            queued = queued,
+            queued = queued.size,
             uncertain = session.uncertainCount(),
             unread = session.unreadable(),
             uncounted = session.uncounted(),
-            waiting = unsent.size - queued,
+            waiting = unsent.size - queued.size,
             lines = session.lines().map { l -> LineState(l, session.idsOf(l.value).count { k.isQueued(it) }) },
-            pcLine = pc,
-            pcConnected = k.status == HidKeyboard.Status.CONNECTED,
-            sending = k.pending > 0,
+            pcLine = when {
+                k.paused == PauseReason.UNCERTAIN -> getString(R.string.sending_stopped_uncertain, session.uncertainCount())
+                k.paused == PauseReason.LINK -> getString(R.string.sending_stopped_link, k.pending)
+                else -> PcControls.statusLine(this)
+            },
             paused = k.paused != null,
-            pauseVisible = k.pending > 0 || k.paused != null,
+            runDone = if (runTotal == 0) 0 else done.coerceAtMost(runTotal),
+            runTotal = runTotal,
+            minutes = ceil(k.pending * k.timing.perBarcodeMs() / 60_000.0).toInt(),
+            now = queued.firstOrNull()?.value,
         )
     }
 
+    private enum class Step { LIST, PREPARE, COUNTDOWN }
+
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    private fun ReviewScreen() {
+    private fun ShipScreen() {
         val tick by version
         val s = remember(tick) { snapshot() }
         // Model, colour and size of every barcode the map knows (list import or label text).
@@ -238,277 +255,183 @@ class SessionActivity : AppCompatActivity() {
         LaunchedEffect(values.toSet()) {
             app.locations.query({ dao -> values.mapNotNull { v -> dao.model(v)?.let { v to it } }.toMap() }) { models = it }
         }
-        var confirm by remember { mutableStateOf(false) }
-        var countdown by remember { mutableStateOf<List<ScanSession.Entry>?>(null) }
-        var adding by remember { mutableStateOf(false) }
-        var clearing by remember { mutableStateOf(false) }
+        var step by remember { mutableStateOf(Step.LIST) }
+        var listShown by remember { mutableStateOf(false) }
+        var later by remember { mutableStateOf(0L) }
+        val uncertain = app.session.uncertainEntries().firstOrNull()
+        val typing = s.queued > 0 && runTotal > 0
 
-        // A Surface, not a bare background: it sets the content colour (light text) for the screen.
-        Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = MaterialTheme.colorScheme.background) { Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize()) {
-                TopBar(onMenu = { id ->
-                    when (id) {
-                        0 -> adding = true
-                        1 -> shareCsv()
-                        2 -> showPcMenu()
-                        3 -> clearing = true
+        Surface(Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }, color = Palette.Bg, contentColor = Palette.Ink) {
+            Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
+                when {
+                    step == Step.PREPARE -> Prepare(s, onBack = { step = Step.LIST }, onGo = { step = Step.COUNTDOWN })
+                    step == Step.COUNTDOWN -> Countdown(onCancel = { step = Step.LIST }) {
+                        step = Step.LIST
+                        listShown = false
+                        val entries = app.session.unsent().filter { !app.keyboard.isQueued(it.id) }
+                        if (entries.isNotEmpty()) send(entries)
                     }
-                })
-                LazyColumn(
-                    Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(start = Space.l, end = Space.l, bottom = Space.l),
-                    verticalArrangement = Arrangement.spacedBy(Space.s),
-                ) {
-                    item { Hero(s) }
-                    if (s.unread + s.uncounted > 0) item { Warning(stringResource(R.string.review_suspects, s.unread, s.uncounted)) }
-                    item { PcCapsule(s) }
-                    if (s.lines.isEmpty()) item {
-                        Text(
-                            stringResource(R.string.review_empty),
-                            Modifier.fillMaxWidth().padding(vertical = Space.xl),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = Palette.TextMuted,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                    for (group in group(s.lines, models)) {
-                        item(key = "h:" + group.key) {
-                            val title = group.model?.let { m -> listOfNotNull(m.model, m.color).joinToString(" · ") }
-                                ?: stringResource(R.string.review_unknown_model)
-                            val boxes = group.lines.sumOf { it.line.count }
-                            SectionLabel(androidx.compose.ui.res.pluralStringResource(R.plurals.review_group, boxes, title, boxes))
-                        }
-                        items(group.lines, key = { "l:" + it.line.value }) { l ->
-                            val index = s.lines.indexOf(l)
-                            LineCard(l, models[l.line.value], index)
-                        }
-                    }
+                    uncertain != null && later != uncertain.id -> Uncertain(s, uncertain, models[uncertain.value], onLater = { later = uncertain.id })
+                    typing && !listShown -> Typing(s, models, onList = { listShown = true })
+                    runTotal > 0 && !typing && s.waiting == 0 && s.uncertain == 0 && s.total > 0 && s.sent == s.total && !listShown ->
+                        Done(s, onSame = { finishRun(clear = true) }, onDifferent = { listShown = true })
+                    else -> Review(s, models, onSend = { if (canSend()) step = Step.PREPARE }, onTyping = { listShown = false; later = 0L })
                 }
-                BottomBar(s, onSend = { if (canSend()) confirm = true }, onPause = { togglePause() })
             }
-
-            if (confirm) {
-                val n = s.waiting
-                val minutes = ceil(n * app.keyboard.timing.perBarcodeMs() / 60_000.0).toInt()
-                AlertDialog(
-                    onDismissRequest = { confirm = false },
-                    icon = { Icon(painterResource(R.drawable.ic_pc), null) },
-                    title = { Text(stringResource(R.string.send_confirm_title)) },
-                    text = { Text(stringResource(R.string.send_confirm_body, n, minutes)) },
-                    confirmButton = {
-                        Button(onClick = {
-                            confirm = false
-                            countdown = app.session.unsent().filter { !app.keyboard.isQueued(it.id) }.takeIf { it.isNotEmpty() }
-                        }, Modifier.testTag("confirm_send")) { Text(stringResource(R.string.send_confirm_title)) }
-                    },
-                    dismissButton = { TextButton(onClick = { confirm = false }) { Text(stringResource(android.R.string.cancel)) } },
-                )
-            }
-            if (adding) AddDialog(onDone = { value -> adding = false; value?.let { addOne(it) } })
-            if (clearing) {
-                AlertDialog(
-                    onDismissRequest = { clearing = false },
-                    title = { Text(stringResource(R.string.new_session)) },
-                    text = { Text(stringResource(R.string.new_session_confirm)) },
-                    confirmButton = {
-                        Button(
-                            onClick = {
-                                clearing = false
-                                app.logger.logEvent("new_session", mapOf("boxes" to app.session.total()))
-                                app.session.clear()
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = Palette.Red, contentColor = Palette.OnBrand),
-                        ) { Text(stringResource(R.string.new_session)) }
-                    },
-                    dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(android.R.string.cancel)) } },
-                )
-            }
-            countdown?.let { entries ->
-                Countdown(onCancel = { countdown = null }, onDone = { countdown = null; send(entries) })
-            }
-        } }
+        }
     }
 
+    // ---- 1. The count ---------------------------------------------------------------------------
+
     @Composable
-    private fun TopBar(onMenu: (Int) -> Unit) {
-        var open by remember { mutableStateOf(false) }
-        Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars).padding(start = Space.xs, end = Space.xs, top = Space.s, bottom = Space.xs),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = { finish() }, Modifier.testTag("back")) {
-                Icon(painterResource(R.drawable.ic_back), stringResource(R.string.back_to_scan), tint = MaterialTheme.colorScheme.onSurface)
-            }
-            Text(stringResource(R.string.review_title), Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+    private fun androidx.compose.foundation.layout.ColumnScope.Review(s: Snapshot, models: Map<String, BarcodeModel>, onSend: () -> Unit, onTyping: () -> Unit) {
+        var adding by remember { mutableStateOf(false) }
+        var clearing by remember { mutableStateOf(false) }
+        var menu by remember { mutableStateOf(false) }
+        var open by remember { mutableStateOf<Set<String>>(emptySet()) }
+        TopLine(stringResource(R.string.tab_ship)) {
             Box {
-                Box(Modifier.testTag("menu")) { IconAction(R.drawable.ic_more, stringResource(R.string.more)) { open = true } }
-                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                Box(Modifier.testTag("menu")) { IconAction(R.drawable.ic_more, stringResource(R.string.more)) { menu = true } }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     listOf(R.string.add_manual, R.string.share_csv, R.string.pc_settings, R.string.new_session).forEachIndexed { i, label ->
                         DropdownMenuItem(
                             text = { Text(stringResource(label)) },
-                            onClick = { open = false; onMenu(i) },
+                            onClick = {
+                                menu = false
+                                when (i) {
+                                    0 -> adding = true
+                                    1 -> shareCsv()
+                                    2 -> showPcMenu()
+                                    3 -> clearing = true
+                                }
+                            },
                             modifier = Modifier.testTag("menu_$i"),
                         )
                     }
                 }
             }
         }
-    }
-
-    @Composable
-    private fun Hero(s: Snapshot) {
-        val progress by animateFloatAsState(if (s.total == 0) 0f else s.sent.toFloat() / s.total, label = "sent")
-        Surface(
-            Modifier.fillMaxWidth().testTag("summary"),
-            color = Palette.BrandContainer,
-            shape = MaterialTheme.shapes.large,
-        ) {
-            Column(Modifier.padding(horizontal = Space.xl, vertical = Space.l)) {
-                Row(verticalAlignment = Alignment.Bottom) {
-                    Text(s.total.toString(), style = MaterialTheme.typography.headlineMedium.copy(fontSize = 56.sp, lineHeight = 60.sp), color = Palette.Text)
-                    Spacer(Modifier.width(Space.s))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
+            item {
+                Column(Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = Space.s).testTag("summary")) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(s.total.toString(), style = MaterialTheme.typography.displayMedium.copy(fontFeatureSettings = "tnum"))
+                        Spacer(Modifier.width(Space.s))
+                        Text(stringResource(R.string.review_hero_boxes, s.variants), Modifier.padding(bottom = 8.dp), style = MaterialTheme.typography.bodyLarge, color = Palette.Mut)
+                    }
                     Text(
-                        stringResource(R.string.review_hero_boxes, s.variants),
-                        Modifier.padding(bottom = 10.dp),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Palette.TextSoft,
+                        if (s.sent + s.queued + s.uncertain == 0) stringResource(R.string.review_not_typed) else stringResource(R.string.review_status, s.sent, s.queued, s.uncertain),
+                        Modifier.testTag("summary_status"), style = MaterialTheme.typography.bodyMedium, color = Palette.Mut,
                     )
                 }
-                if (s.sent > 0 || s.sending) {
-                    Spacer(Modifier.height(Space.s))
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
-                        color = Palette.Brand,
-                        trackColor = Color(0x33FFFFFF),
-                        drawStopIndicator = {},
-                    )
-                }
-                Spacer(Modifier.height(Space.s))
+            }
+            if (s.unread + s.uncounted > 0) item { WarnBand(stringResource(R.string.review_suspects, s.unread, s.uncounted)) }
+            if (s.uncertain > 0) item { WarnBand(stringResource(R.string.sending_stopped_uncertain, s.uncertain), bad = true, onClick = onTyping) }
+            item {
                 Text(
-                    stringResource(R.string.review_status, s.sent, s.queued, s.uncertain),
-                    Modifier.testTag("summary_status"),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Palette.TextSoft,
+                    s.pcLine,
+                    Modifier.fillMaxWidth().clickable(role = Role.Button) { if (s.queued > 0 && runTotal > 0) onTyping() else showPcMenu() }.padding(horizontal = Space.l, vertical = Space.m).testTag("progress"),
+                    style = MaterialTheme.typography.bodyMedium, color = Palette.Act,
                 )
             }
+            if (s.lines.isEmpty()) item { EmptyNote(stringResource(R.string.ship_empty)) }
+            for (group in group(s.lines, models)) {
+                val boxes = group.lines.sumOf { it.line.count }
+                // Lines that need a look are never folded away.
+                val shown = group.model == null || group.key in open || group.lines.any { it.line.uncertain > 0 }
+                if (group.model == null) item(key = "h:?") { SectionLabel(stringResource(R.string.review_unknown_model) + " · $boxes") }
+                else item(key = "h:" + group.key) {
+                    val sizes = group.lines.groupBy { models[it.line.value]?.size ?: "?" }.map { (size, ls) -> "$size×${ls.sumOf { it.line.count }}" }.joinToString(" ")
+                    ListRow(
+                        group.model.model, listOfNotNull(group.model.color, sizes).joinToString(" · "),
+                        onClick = { open = if (group.key in open) open - group.key else open + group.key },
+                    ) { Text(boxes.toString(), style = CodeStyle.copy(fontSize = 20.sp), color = Palette.Ink) }
+                }
+                if (shown) items(group.lines, key = { "l:" + it.line.value }) { l -> Line(l, models[l.line.value], s.lines.indexOf(l)) }
+            }
         }
+        Foot(inset = false) {
+            Row(horizontalArrangement = Arrangement.spacedBy(Space.s)) {
+                val count = { startActivity(MainActivity.intent(this@SessionActivity, MainActivity.Task.COUNT).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+                SweepButton(
+                    stringResource(if (s.total == 0) R.string.ship_start else R.string.ship_more), count, Modifier.weight(1f).testTag("btn_count"),
+                    if (s.total == 0) ButtonKind.FILLED else ButtonKind.OUTLINED, icon = if (s.total == 0) R.drawable.ic_scan else null,
+                )
+                if (s.total > 0) SweepButton(stringResource(R.string.send_to_dia, s.waiting), onSend, Modifier.weight(1.3f).testTag("btn_send"), enabled = s.waiting > 0)
+            }
+        }
+        SweepTabs(NavTab.SHIP, Requests.recent(this@SessionActivity).count { it.status.open && it.id != Requests.pending.value?.id })
+
+        if (adding) AddDialog(onDone = { value -> adding = false; value?.let { addOne(it) } })
+        if (clearing) AlertDialog(
+            onDismissRequest = { clearing = false },
+            title = { Text(stringResource(R.string.new_session)) },
+            text = { Text(stringResource(R.string.new_session_confirm)) },
+            confirmButton = {
+                Button(onClick = { clearing = false; finishRun(clear = true) }, colors = ButtonDefaults.buttonColors(containerColor = Palette.BadBand, contentColor = Color.White)) {
+                    Text(stringResource(R.string.new_session))
+                }
+            },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text(stringResource(android.R.string.cancel)) } },
+        )
     }
 
     @Composable
-    private fun Warning(text: String) {
-        Surface(Modifier.fillMaxWidth(), color = Color(0x33FFB300), shape = MaterialTheme.shapes.medium) {
-            Text(text, Modifier.padding(horizontal = Space.l, vertical = Space.m), style = MaterialTheme.typography.bodyMedium, color = Palette.Amber)
-        }
-    }
-
-    @Composable
-    private fun PcCapsule(s: Snapshot) {
-        val dot = when {
-            s.paused -> Palette.Amber
-            s.pcConnected -> Palette.Green
-            else -> Palette.TextMuted
-        }
-        Row(
-            Modifier
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .clickable { showPcMenu() }
-                .testTag("progress")
-                .padding(horizontal = Space.l, vertical = Space.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(10.dp).clip(CircleShape).background(dot))
-            Spacer(Modifier.width(Space.s))
-            Icon(painterResource(R.drawable.ic_pc), null, Modifier.size(18.dp), tint = Palette.TextSoft)
-            Spacer(Modifier.width(Space.s))
-            Text(s.pcLine, style = MaterialTheme.typography.bodyMedium, maxLines = 3)
-        }
-    }
-
-    @Composable
-    private fun LineCard(l: LineState, model: BarcodeModel?, index: Int) {
-        val colors = LocalStatusColors.current
+    private fun Line(l: LineState, model: BarcodeModel?, index: Int) {
         val haptic = LocalHapticFeedback.current
         val line = l.line
         val (status, color) = when {
-            line.uncertain > 0 -> stringResource(R.string.line_uncertain, line.uncertain) to colors.missing
-            line.sent >= line.count -> stringResource(R.string.line_sent, line.sent, line.count) to colors.sent
-            l.queued > 0 -> stringResource(R.string.line_queued, line.sent, line.count) to colors.new
-            line.sent > 0 -> stringResource(R.string.line_sent, line.sent, line.count) to colors.new
-            else -> stringResource(R.string.line_not_sent) to Palette.TextMuted
+            line.uncertain > 0 -> stringResource(R.string.line_uncertain, line.uncertain) to Palette.Bad
+            line.sent >= line.count -> stringResource(R.string.line_sent, line.sent, line.count) to Palette.Ok
+            l.queued > 0 -> stringResource(R.string.line_queued, line.sent, line.count) to Palette.Mut
+            line.sent > 0 -> stringResource(R.string.line_sent, line.sent, line.count) to Palette.Mut
+            else -> stringResource(R.string.line_not_sent) to Palette.Mut
         }
-        val accent = when {
-            line.uncertain > 0 -> colors.missing
-            line.sent >= line.count -> colors.sent
-            l.queued > 0 || line.sent > 0 -> colors.new
-            else -> null
-        }
-        SweepCard(
-            onClick = if (line.uncertain > 0) ({ resolveUncertain(line.value) }) else null,
-            accent = accent,
+        Row(
+            Modifier.fillMaxWidth().topLine(Palette.Line).background(Palette.Sub).padding(start = Space.l, end = Space.xs, top = Space.xs, bottom = Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(Modifier.padding(start = Space.l, end = Space.s, top = Space.m, bottom = Space.m), verticalAlignment = Alignment.CenterVertically) {
-                if (model?.size != null) {
-                    Box(
-                        Modifier.size(48.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(model.size, style = MaterialTheme.typography.titleLarge) }
-                    Spacer(Modifier.width(Space.m))
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(emphasised(line.value), style = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace), maxLines = 1)
-                    Text(status, style = MaterialTheme.typography.bodySmall, color = color)
-                }
-                FilledTonalIconButton(
-                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); removeOne(line.value) },
-                    Modifier.size(48.dp).testTag("minus_$index"),
-                ) { Text("−", style = MaterialTheme.typography.titleLarge) }
-                Text(
-                    line.count.toString(),
-                    Modifier.widthIn(min = 44.dp),
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
-                )
-                FilledTonalIconButton(
-                    onClick = { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); addOne(line.value) },
-                    Modifier.size(48.dp).testTag("plus_$index"),
-                ) { Icon(painterResource(R.drawable.ic_add), stringResource(R.string.add_manual)) }
+            if (model?.size != null) Text(model.size, Modifier.widthIn(min = 44.dp), style = CodeStyle.copy(fontSize = 20.sp))
+            Column(Modifier.weight(1f)) {
+                Text(emphasised(line.value), style = CodeStyle, maxLines = 1)
+                Text(status, style = MaterialTheme.typography.bodySmall, color = color)
             }
+            Sign("−", Modifier.testTag("minus_$index")) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); removeOne(line.value) }
+            Text(line.count.toString(), Modifier.widthIn(min = 36.dp), style = CodeStyle.copy(fontSize = 20.sp), textAlign = TextAlign.Center)
+            Sign("+", Modifier.testTag("plus_$index")) { haptic.performHapticFeedback(HapticFeedbackType.SegmentTick); addOne(line.value) }
         }
     }
 
     @Composable
-    private fun BottomBar(s: Snapshot, onSend: () -> Unit, onPause: () -> Unit) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, shape = MaterialTheme.shapes.extraLarge.copy(bottomStart = androidx.compose.foundation.shape.CornerSize(0.dp), bottomEnd = androidx.compose.foundation.shape.CornerSize(0.dp))) {
-            Row(
-                Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.navigationBars).padding(horizontal = Space.l, vertical = Space.m),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AnimatedVisibility(s.pauseVisible, enter = fadeIn(), exit = fadeOut()) {
-                    FilledTonalButton(onClick = onPause, Modifier.height(60.dp).padding(end = Space.s).testTag("btn_pause")) {
-                        Text(stringResource(if (s.paused) R.string.pc_resume else R.string.pc_pause))
-                    }
-                }
-                Button(
-                    onClick = onSend,
-                    enabled = s.waiting > 0,
-                    modifier = Modifier.weight(1f).height(60.dp).testTag("btn_send"),
-                ) {
-                    Icon(painterResource(R.drawable.ic_pc), null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(Space.s))
-                    Text(stringResource(R.string.send_to_dia, s.waiting), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                }
-            }
+    private fun Sign(sign: String, modifier: Modifier, onClick: () -> Unit) {
+        Box(modifier.size(52.dp).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+            Text(sign, style = MaterialTheme.typography.headlineSmall, color = Palette.Act)
         }
     }
 
-    /**
-     * Typing starts after a few seconds, so there is time to click into DİA's barcode field: the
-     * phone types into whatever window has focus (16 Nov: five barcodes went into a chat window).
-     */
+    // ---- 2. Before typing -----------------------------------------------------------------------
+
+    /** The phone types into whatever window has focus (16 Nov: five barcodes went into a chat window). */
     @Composable
-    private fun Countdown(onCancel: () -> Unit, onDone: () -> Unit) {
+    private fun androidx.compose.foundation.layout.ColumnScope.Prepare(s: Snapshot, onBack: () -> Unit, onGo: () -> Unit) {
+        BackHandler(onBack = onBack)
+        var checked by remember { mutableStateOf(setOf<Int>()) }
+        val checks = listOf(R.string.prepare_document, R.string.prepare_cursor, R.string.prepare_window)
+        TopLine(stringResource(R.string.prepare_title), onBack)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.prepare_head), Modifier.padding(horizontal = Space.l, vertical = Space.m), style = MaterialTheme.typography.titleMedium)
+            checks.forEachIndexed { i, text ->
+                CheckRow(stringResource(text), i in checked, Modifier.testTag("check_$i")) { checked = if (i in checked) checked - i else checked + i }
+            }
+            val minutes = ceil(s.waiting * app.keyboard.timing.perBarcodeMs() / 60_000.0).toInt()
+            Say(stringResource(R.string.prepare_say, s.waiting, minutes), Modifier.padding(Space.l))
+        }
+        Foot { SweepButton(stringResource(R.string.prepare_go), onGo, Modifier.fillMaxWidth().testTag("confirm_send"), enabled = checked.size == checks.size) }
+    }
+
+    @Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.Countdown(onCancel: () -> Unit, onDone: () -> Unit) {
+        BackHandler(onBack = onCancel)
         var left by remember { mutableIntStateOf(COUNTDOWN_S) }
         val haptic = LocalHapticFeedback.current
         LaunchedEffect(Unit) {
@@ -519,42 +442,98 @@ class SessionActivity : AppCompatActivity() {
             }
             onDone()
         }
-        val ring by animateFloatAsState(left / COUNTDOWN_S.toFloat(), label = "countdown")
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color(0xF00E1013))
-                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
-                .testTag("countdown"),
-            contentAlignment = Alignment.Center,
-        ) {
-            Column(Modifier.padding(Space.xl), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(stringResource(R.string.send_countdown_title), style = MaterialTheme.typography.headlineSmall)
-                Spacer(Modifier.height(Space.xl))
-                Box(contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { ring },
-                        modifier = Modifier.size(180.dp),
-                        color = Palette.Brand,
-                        strokeWidth = 10.dp,
-                        trackColor = Color(0x22FFFFFF),
-                    )
-                    Text(left.toString(), style = MaterialTheme.typography.headlineMedium.copy(fontSize = 72.sp, lineHeight = 76.sp))
-                }
-                Spacer(Modifier.height(Space.xl))
-                Text(
-                    stringResource(R.string.send_countdown_hint),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = Palette.TextSoft,
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.height(Space.xl))
-                OutlinedButton(onClick = onCancel, Modifier.height(52.dp).testTag("countdown_cancel")) {
-                    Text(stringResource(android.R.string.cancel))
-                }
+        TopLine(stringResource(R.string.send_countdown_title))
+        Column(Modifier.weight(1f).fillMaxWidth().padding(Space.l).testTag("countdown"), verticalArrangement = Arrangement.spacedBy(Space.l, Alignment.CenterVertically), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(left.toString(), style = MaterialTheme.typography.displayLarge.copy(fontSize = 120.sp, lineHeight = 124.sp, fontFeatureSettings = "tnum"))
+            Text(stringResource(R.string.send_countdown_hint), style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+        }
+        Foot { SweepButton(stringResource(android.R.string.cancel), onCancel, Modifier.fillMaxWidth().testTag("countdown_cancel"), ButtonKind.OUTLINED) }
+    }
+
+    // ---- 3. Typing ------------------------------------------------------------------------------
+
+    @Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.Typing(s: Snapshot, models: Map<String, BarcodeModel>, onList: () -> Unit) {
+        BackHandler(onBack = onList)
+        TopLine(stringResource(if (s.paused) R.string.typing_paused else R.string.typing_title), onList)
+        if (s.paused) WarnBand(s.pcLine)
+        Column(Modifier.weight(1f).fillMaxWidth().padding(horizontal = Space.l, vertical = Space.xl).testTag("typing"), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(s.runDone.toString(), style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
+                Text(" / ${s.runTotal}", Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.headlineMedium, color = Palette.Mut)
             }
+            FlatBar(if (s.runTotal == 0) 0f else s.runDone / s.runTotal.toFloat(), thick = true)
+            Say(stringResource(R.string.typing_left, s.minutes))
+            s.now?.let { NowLine(stringResource(R.string.typing_now), it, models[it]) }
+        }
+        Foot { SweepButton(stringResource(if (s.paused) R.string.pc_resume else R.string.pc_pause), { togglePause() }, Modifier.fillMaxWidth().testTag("btn_pause"), if (s.paused) ButtonKind.FILLED else ButtonKind.OUTLINED) }
+    }
+
+    /** A barcode to compare with DİA's screen by eye. */
+    @Composable
+    private fun NowLine(label: String, value: String, model: BarcodeModel?) {
+        Column(Modifier.fillMaxWidth().topLine(Palette.Line).padding(top = Space.m)) {
+            Text(label, style = MaterialTheme.typography.bodySmall, color = Palette.Mut)
+            Text(emphasised(value), style = CodeStyle.copy(fontSize = 24.sp, lineHeight = 30.sp))
+            if (model != null) Text(listOfNotNull(model.model, model.color, model.size).joinToString(" · "), style = MaterialTheme.typography.bodyLarge, color = Palette.Mut)
         }
     }
+
+    // ---- 4. The link broke mid-line -------------------------------------------------------------
+
+    @Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.Uncertain(s: Snapshot, entry: ScanSession.Entry, model: BarcodeModel?, onLater: () -> Unit) {
+        BackHandler(onBack = onLater)
+        TopLine(stringResource(R.string.lost_title), onLater)
+        WarnBand(stringResource(R.string.lost_band, s.sent), bad = true)
+        Column(Modifier.weight(1f).padding(Space.l).testTag("uncertain"), verticalArrangement = Arrangement.spacedBy(Space.m)) {
+            Text(stringResource(R.string.lost_question), style = MaterialTheme.typography.titleMedium)
+            NowLine(stringResource(R.string.lost_last), entry.value, model)
+            val detail = uncertainDetail?.takeIf { it.first == entry.id }
+            if (detail != null) Say(stringResource(R.string.lost_detail, detail.second.coerceAtMost(entry.value.length), entry.value.length))
+            Say(stringResource(R.string.lost_half))
+        }
+        Foot {
+            SweepButton(stringResource(R.string.lost_yes), {
+                app.session.resolve(entry.id, inDia = true)
+                app.keyboard.resume()
+                refresh()
+            }, Modifier.fillMaxWidth().testTag("lost_yes"))
+            SweepButton(stringResource(R.string.lost_no), {
+                app.session.resolve(entry.id, inDia = false)
+                app.keyboard.enqueue(entry.id, entry.value)
+                app.keyboard.resume()
+                refresh()
+            }, Modifier.fillMaxWidth().testTag("lost_no"), ButtonKind.OUTLINED)
+            SweepButton(stringResource(R.string.uncertain_later), onLater, Modifier.fillMaxWidth(), ButtonKind.TEXT)
+        }
+    }
+
+    // ---- 5. Done --------------------------------------------------------------------------------
+
+    @Composable
+    private fun androidx.compose.foundation.layout.ColumnScope.Done(s: Snapshot, onSame: () -> Unit, onDifferent: () -> Unit) {
+        BackHandler(onBack = onDifferent)
+        TopLine(stringResource(R.string.done_title))
+        Column(Modifier.weight(1f).testTag("done")) {
+            Column(Modifier.padding(horizontal = Space.l, vertical = Space.xl), verticalArrangement = Arrangement.spacedBy(Space.s)) {
+                Text(s.total.toString(), style = MaterialTheme.typography.displayLarge.copy(fontFeatureSettings = "tnum"))
+                Say(stringResource(R.string.done_question, s.total))
+            }
+            val seconds = ((if (runEndedMs > 0) runEndedMs else System.currentTimeMillis()) - runStartedMs).coerceAtLeast(0) / 1000
+            SumStrip(
+                String.format(Locale.US, "%d:%02d", seconds / 60, seconds % 60) to stringResource(R.string.done_time),
+                runUncertain.toString() to stringResource(R.string.done_uncertain),
+                s.variants.toString() to stringResource(R.string.done_variants),
+            )
+        }
+        Foot {
+            SweepButton(stringResource(R.string.done_same), onSame, Modifier.fillMaxWidth().testTag("done_same"))
+            SweepButton(stringResource(R.string.done_different), onDifferent, Modifier.fillMaxWidth().testTag("done_different"), ButtonKind.OUTLINED)
+        }
+    }
+
+    // ---- Dialogs and helpers --------------------------------------------------------------------
 
     @Composable
     private fun AddDialog(onDone: (String?) -> Unit) {
@@ -581,23 +560,22 @@ class SessionActivity : AppCompatActivity() {
 
     private class Group(val key: String, val model: BarcodeModel?, val lines: List<LineState>)
 
-    /** Lines grouped by model and colour (sorted by size); barcodes the map does not know come last. */
+    /** Lines by model and colour (sizes in order); doubtful ones and unknown barcodes come first. */
     private fun group(lines: List<LineState>, models: Map<String, BarcodeModel>): List<Group> {
-        if (models.isEmpty()) return if (lines.isEmpty()) emptyList() else listOf(Group("?", null, lines))
         val known = lines.filter { models[it.line.value] != null }
             .groupBy { models.getValue(it.line.value).let { m -> m.modelDigits + "|" + (m.color ?: "") } }
             .map { (key, ls) ->
                 Group(key, models.getValue(ls.first().line.value), ls.sortedBy { models[it.line.value]?.size?.toDoubleOrNull() ?: 99.0 })
             }
-            .sortedBy { it.model?.modelDigits }
+            .sortedWith(compareBy({ g -> g.lines.none { it.line.uncertain > 0 } }, { it.model?.modelDigits }))
         val unknown = lines.filter { models[it.line.value] == null }
-        return if (unknown.isEmpty()) known else known + Group("?", null, unknown)
+        return if (unknown.isEmpty()) known else listOf(Group("?", null, unknown)) + known
     }
 
     private fun emphasised(value: String): AnnotatedString = buildAnnotatedString {
         val cut = (value.length - BarcodeText.TAIL).coerceAtLeast(0)
-        withStyle(SpanStyle(color = Palette.TextMuted)) { append(value.substring(0, cut)) }
-        withStyle(SpanStyle(color = Palette.Text, fontWeight = FontWeight.Bold, fontSize = 20.sp)) { append(value.substring(cut)) }
+        withStyle(SpanStyle(color = Palette.Mut)) { append(value.substring(0, cut)) }
+        append(value.substring(cut))
     }
 
     private fun canSend(): Boolean {
@@ -616,8 +594,22 @@ class SessionActivity : AppCompatActivity() {
         app.logger.writeFile("session-$stamp.csv", app.session.toCsv())
         runSentAtStart = app.session.sentCount()
         runTotal = entries.size
+        runStartedMs = System.currentTimeMillis()
+        runEndedMs = 0L
+        runUncertain = 0
         app.logger.logEvent("send_all", mapOf("count" to entries.size))
         entries.forEach { app.keyboard.enqueue(it.id, it.value) }
+        refresh()
+    }
+
+    /** The count is over: everything is in DİA (or thrown away, asked first). */
+    private fun finishRun(clear: Boolean) {
+        runTotal = 0
+        runSentAtStart = 0
+        if (clear) {
+            app.logger.logEvent("new_session", mapOf("boxes" to app.session.total()))
+            app.session.clear()
+        }
         refresh()
     }
 
@@ -648,10 +640,6 @@ class SessionActivity : AppCompatActivity() {
             else -> null
         }
         message?.let { Toast.makeText(this, it, Toast.LENGTH_LONG).show() }
-    }
-
-    private fun resolveUncertain(value: String) {
-        app.session.uncertainEntries().firstOrNull { it.value == value }?.let { UncertainDialog.show(this, it.id) }
     }
 
     private fun shareCsv() {

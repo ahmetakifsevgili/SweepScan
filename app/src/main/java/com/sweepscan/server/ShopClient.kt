@@ -47,6 +47,23 @@ class ShopClient(context: Context) {
         get() = prefs.getStringSet(KEY_MINE, emptySet())!!.mapNotNull { it.toLongOrNull() }.toSet()
         set(v) = prefs.edit().putStringSet(KEY_MINE, v.sortedDescending().take(40).map { it.toString() }.toSet()).apply()
 
+    /** A request made without the depot's Wi-Fi, waiting to go. */
+    data class Queued(val time: Long, val text: String?, val barcode: String?, val size: String?) {
+        val what: String get() = listOfNotNull(text ?: barcode, size).joinToString(" ")
+    }
+
+    var outbox: List<Queued>
+        get() = runCatching { org.json.JSONArray(prefs.getString(KEY_OUTBOX, "[]")) }.getOrElse { org.json.JSONArray() }.let { a ->
+            (0 until a.length()).map { a.getJSONObject(it) }.map { o ->
+                fun str(k: String) = o.optString(k).ifEmpty { null }
+                Queued(o.getLong("t"), str("x"), str("b"), str("z"))
+            }
+        }
+        set(v) = prefs.edit().putString(
+            KEY_OUTBOX,
+            org.json.JSONArray(v.takeLast(20).map { JSONObject().put("t", it.time).put("x", it.text ?: "").put("b", it.barcode ?: "").put("z", it.size ?: "") }).toString(),
+        ).apply()
+
     /** Looks for a depot on the Wi-Fi; [found] is called for each one (main thread). */
     fun discover(found: (Depot) -> Unit) {
         val nsd = c.getSystemService(NsdManager::class.java) ?: return
@@ -180,6 +197,7 @@ class ShopClient(context: Context) {
         private const val KEY_PIN = "pin"
         private const val KEY_NAME = "name"
         private const val KEY_MINE = "mine"
+        private const val KEY_OUTBOX = "outbox"
         private const val KEY_ROLE = "role_shop"
 
         /** This phone is a shop-floor phone: the app opens on the shop screen. */

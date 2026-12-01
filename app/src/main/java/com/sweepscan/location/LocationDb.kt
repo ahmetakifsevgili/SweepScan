@@ -115,6 +115,9 @@ data class SightingWithModel(
     val along: Float get() = RowPosition.fraction(firstOrder, lastOrder, total ?: 0)
 }
 
+/** A model code the depot knows, as digits and as printed. */
+data class KnownModel(val modelDigits: String, val model: String)
+
 @Dao
 abstract class LocationDao {
 
@@ -263,9 +266,20 @@ abstract class LocationDao {
     @Query("SELECT * FROM barcode_model WHERE barcode = :barcode")
     abstract fun model(barcode: String): BarcodeModel?
 
+    /** Boxes of [size] on the shelves whose code starts like [prefix] ("0159 "), other models than [digits]. */
+    @Query(
+        """SELECT s.depot, s.`row`, s.col, s.barcode, s.boxes, s.firstOrder, s.seenAt, m.model, m.color, m.size, s.lastOrder, NULL AS total
+           FROM sighting s JOIN barcode_model m ON m.barcode = s.barcode
+           WHERE m.size = :size AND m.model LIKE :prefix || '%' AND m.modelDigits != :digits LIMIT 200""",
+    )
+    abstract fun nearModels(prefix: String, size: String, digits: String): List<SightingWithModel>
+
     /** Models whose code starts like [prefix] ("0209 13…"): suggestions when a code is not found. */
     @Query("SELECT DISTINCT model FROM barcode_model WHERE modelDigits LIKE :prefix || '%' ORDER BY model LIMIT 6")
     abstract fun similarModels(prefix: String): List<String>
+
+    @Query("SELECT DISTINCT modelDigits, model FROM barcode_model")
+    abstract fun knownModels(): List<KnownModel>
 
     @Query("SELECT barcode FROM barcode_model")
     abstract fun mappedBarcodes(): List<String>

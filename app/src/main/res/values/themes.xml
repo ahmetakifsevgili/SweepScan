@@ -1,89 +1,140 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
     <!-- No action bar: on Android 15+ (edge to edge) it overlapped the review screen's summary. -->
-    <style name="Theme.SweepScan" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
-        <item name="colorOnPrimary">#1B1F24</item>
-        <item name="colorPrimaryContainer">@color/brand</item>
-        <item name="colorOnPrimaryContainer">#1B1F24</item>
-        <item name="colorSecondaryContainer">#4DC6E81B</item>
-        <item name="colorOnSecondaryContainer">#FFFFFF</item>
-        <item name="colorSurface">@color/surface</item>
-        <item name="android:colorBackground">@color/surface</item>
-        <item name="android:windowBackground">@color/surface</item>
-        <item name="android:statusBarColor">@color/surface</item>
-        <item name="android:navigationBarColor">@color/surface</item>
-        <item name="colorAccent">@color/brand</item>
-        <!-- Android 12+ start screen: the icon on the app's own dark background, no white flash. -->
-        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/surface</item>
-        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">@color/surface</item>
+    <style name="Theme.SweepScan" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:fontFamily">@font/app_sans</item>
+        <item name="fontFamily">@font/app_sans</item>
+        <item name="colorPrimary">@color/act</item>
+        <item name="colorOnPrimary">@color/on_act</item>
+        <item name="colorPrimaryContainer">@color/sub</item>
+        <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSecondary">@color/act</item>
+        <item name="colorOnSecondary">@color/on_act</item>
+        <item name="colorSecondaryContainer">@color/sub</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="colorSurface">@color/bg</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/mut</item>
+        <item name="colorSurfaceContainer">@color/bg</item>
+        <item name="colorSurfaceContainerHigh">@color/bg</item>
+        <item name="colorSurfaceContainerLow">@color/bg</item>
+        <item name="colorSurfaceContainerHighest">@color/sub</item>
+        <item name="colorOutline">@color/mut</item>
+        <item name="colorOutlineVariant">@color/line</item>
+        <item name="colorAccent">@color/act</item>
+        <item name="shapeAppearanceCornerSmall">@style/Corner</item>
+        <item name="shapeAppearanceCornerMedium">@style/Corner</item>
+        <item name="shapeAppearanceCornerLarge">@style/Corner</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/Corner</item>
+        <item name="android:colorBackground">@color/bg</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+        <!-- Android 12+ start screen: the icon on the app's own ground. -->
+        <item name="android:windowSplashScreenBackground" tools:targetApi="31">@color/bg</item>
+        <item name="android:windowSplashScreenIconBackgroundColor" tools:targetApi="31">#14202A</item>
         <item name="android:windowSplashScreenAnimatedIcon" tools:targetApi="31">@mipmap/ic_launcher</item>
     </style>
 
-    <!-- The scan screen is always dark: camera preview, outdoor-bright stock room lights. -->
-    <style name="Theme.SweepScan.Fullscreen" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/brand</item>
-        <item name="colorOnPrimary">#1B1F24</item>
-        <item name="colorPrimaryContainer">@color/brand</item>
-        <item name="colorOnPrimaryContainer">#1B1F24</item>
-        <item name="colorSecondaryContainer">#4DC6E81B</item>
-        <item name="colorOnSecondaryContainer">#FFFFFF</item>
-        <item name="colorAccent">@color/brand</item>
+    <!-- The camera screen: the picture under the status bar, a panel in the app's colours below. -->
+    <style name="Theme.SweepScan.Fullscreen" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:fontFamily">@font/app_sans</item>
+        <item name="fontFamily">@font/app_sans</item>
+        <item name="colorPrimary">@color/act</item>
+        <item name="colorOnPrimary">@color/on_act</item>
+        <item name="colorPrimaryContainer">@color/sub</item>
+        <item name="colorOnPrimaryContainer">@color/ink</item>
+        <item name="colorSecondary">@color/act</item>
+        <item name="colorOnSecondary">@color/on_act</item>
+        <item name="colorSecondaryContainer">@color/sub</item>
+        <item name="colorOnSecondaryContainer">@color/ink</item>
+        <item name="colorSurface">@color/bg</item>
+        <item name="colorOnSurface">@color/ink</item>
+        <item name="colorOnSurfaceVariant">@color/mut</item>
+        <item name="colorSurfaceContainer">@color/bg</item>
+        <item name="colorSurfaceContainerHigh">@color/bg</item>
+        <item name="colorSurfaceContainerLow">@color/bg</item>
+        <item name="colorSurfaceContainerHighest">@color/sub</item>
+        <item name="colorOutline">@color/mut</item>
+        <item name="colorOutlineVariant">@color/line</item>
+        <item name="colorAccent">@color/act</item>
+        <item name="shapeAppearanceCornerSmall">@style/Corner</item>
+        <item name="shapeAppearanceCornerMedium">@style/Corner</item>
+        <item name="shapeAppearanceCornerLarge">@style/Corner</item>
+        <item name="shapeAppearanceCornerExtraLarge">@style/Corner</item>
         <item name="android:windowBackground">#000000</item>
         <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#000000</item>
+        <item name="android:navigationBarColor">@color/bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
     </style>
 
-    <!-- Undo / Finish on the camera screen: translucent pills either side of the main button. -->
-    <style name="BarButton" parent="Widget.Material3.Button.TonalButton">
+    <style name="Corner" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">4dp</item>
+    </style>
+
+    <!-- The two buttons of the camera's panel. -->
+    <style name="PanelButton" parent="Widget.Material3.Button">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">64dp</item>
+        <item name="android:layout_height">56dp</item>
         <item name="android:layout_weight">1</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:textSize">13sp</item>
-        <item name="android:textColor">#FFFFFF</item>
-        <item name="android:maxLines">1</item>
-        <item name="backgroundTint">#33FFFFFF</item>
-        <item name="iconTint">#FFFFFF</item>
-        <item name="iconGravity">top</item>
-        <item name="iconPadding">2dp</item>
-        <item name="iconSize">22dp</item>
-        <item name="cornerRadius">32dp</item>
-        <item name="android:paddingTop">8dp</item>
-        <item name="android:paddingBottom">6dp</item>
-        <item name="android:paddingLeft">4dp</item>
-        <item name="android:paddingRight">4dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:maxLines">2</item>
+        <item name="cornerRadius">4dp</item>
+        <item name="android:paddingLeft">8dp</item>
+        <item name="android:paddingRight">8dp</item>
     </style>
 
-    <style name="RowButton" parent="Widget.Material3.Button.TonalButton">
+    <style name="PanelButton.Outlined" parent="Widget.Material3.Button.OutlinedButton">
         <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_height">56dp</item>
         <item name="android:layout_weight">1</item>
-        <item name="android:layout_marginHorizontal">4dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:textSize">17sp</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:maxLines">2</item>
+        <item name="cornerRadius">4dp</item>
+        <item name="strokeColor">@color/ink</item>
+        <item name="strokeWidth">1.5dp</item>
+        <item name="android:textColor">@color/ink</item>
+        <item name="android:paddingLeft">8dp</item>
+        <item name="android:paddingRight">8dp</item>
     </style>
 
-
-    <!-- Round icon buttons floating over the camera picture (torch, settings); lit when on. -->
-    <style name="GlassIcon" parent="Widget.Material3.Button.IconButton.Filled">
+    <!-- Square icon buttons over the camera picture (torch, pause, settings); white when on. -->
+    <style name="CameraIcon" parent="Widget.Material3.Button.IconButton.Filled">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">48dp</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
         <item name="backgroundTint">@color/glass_icon_bg</item>
         <item name="iconTint">@color/glass_icon_tint</item>
         <item name="iconSize">22dp</item>
+        <item name="cornerRadius">4dp</item>
+        <item name="shapeAppearance">@style/Corner</item>
     </style>
 
-    <!-- Task name / PC status chips over the camera picture. -->
-    <style name="GlassChip" parent="Widget.Material3.Chip.Assist">
-        <item name="chipBackgroundColor">#66000000</item>
+    <!-- Task name / PC status over the camera picture. -->
+    <style name="CameraChip" parent="Widget.Material3.Chip.Assist">
+        <item name="chipBackgroundColor">#B3000000</item>
         <item name="chipStrokeWidth">0dp</item>
-        <item name="chipCornerRadius">999dp</item>
+        <item name="chipCornerRadius">4dp</item>
+        <item name="shapeAppearance">@style/Corner</item>
         <item name="android:textColor">#FFFFFF</item>
-        <item name="android:textSize">13sp</item>
+        <item name="android:textSize">15sp</item>
         <item name="android:textStyle">bold</item>
     </style>
 
-    <!-- One step of the zoom capsule. -->
+    <!-- One step of the zoom strip. -->
     <style name="ZoomButton" parent="Widget.Material3.Button.TextButton">
         <item name="android:layout_width">48dp</item>
         <item name="android:layout_height">40dp</item>
@@ -99,6 +150,6 @@
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/zoom_text</item>
         <item name="backgroundTint">@color/zoom_bg</item>
-        <item name="cornerRadius">20dp</item>
+        <item name="cornerRadius">4dp</item>
     </style>
 </resources>

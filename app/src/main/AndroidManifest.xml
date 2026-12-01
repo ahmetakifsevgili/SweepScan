@@ -56,11 +56,6 @@
         </activity>
 
         <activity
-            android:name=".ui.RequestsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
-
-        <activity
             android:name=".ui.MainActivity"
             android:exported="false"
             android:screenOrientation="portrait"
@@ -88,6 +83,13 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".ui.FindActivity"
+            android:exported="false"
+            android:label="@string/tab_find"
+            android:screenOrientation="portrait"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".ui.LocationActivity"
             android:exported="false"
             android:label="@string/loc_title"
@@ -105,6 +107,22 @@
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <!-- WhatsApp voice note → Paylaş → SweepScan: written down on the phone, its model confirmed. -->
+        <activity
+            android:name=".request.HearActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/share_label"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.SweepScan"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
 

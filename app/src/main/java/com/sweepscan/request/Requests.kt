@@ -20,8 +20,6 @@ import com.sweepscan.location.LocationAnswer
 import com.sweepscan.location.LocationCode
 import com.sweepscan.location.RowFlags
 import com.sweepscan.location.RowPosition
-import com.sweepscan.ui.LocationActivity
-import com.sweepscan.ui.RequestsActivity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -64,7 +62,17 @@ object Requests {
         val doneAt: Long = 0L,
         /** Where it came from: null = the WhatsApp group (or typed here), [SOURCE_SHOP] = a shop-floor phone. */
         val source: String? = null,
-    )
+        /** The colour asked for, or the found model's: for the label on the request's screen. */
+        val color: String? = null,
+        /** Why it was not there ([Reason]), when the operator said. */
+        val reason: String? = null,
+    ) {
+        /** Written without a code ("siyah açma 46"): needs one before it can be looked for. */
+        val codeless: Boolean get() = !voice && digits == null
+    }
+
+    /** Why a request could not be sent. */
+    enum class Reason { NOT_ON_SHELF, OTHER_SIZES, NOT_FOUND }
 
     /** A request sent by a shop-floor phone over the shop's Wi-Fi (DepotServer). */
     const val SOURCE_SHOP = "shop"
@@ -73,6 +81,7 @@ object Requests {
     private const val KEY_ENABLED = "enabled"
     private const val KEY_REPLY = "reply"
     private const val KEY_GROUP = "group"
+    private const val KEY_VERIFY = "verify"
     private const val KEY_LIST = "list"
     private const val CHANNEL = "requests_v2"
     private const val OLD_CHANNEL = "requests"
@@ -109,6 +118,9 @@ object Requests {
     fun setEnabled(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_ENABLED, on).apply()
     fun replies(c: Context) = prefs(c).getBoolean(KEY_REPLY, true)
     fun setReplies(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_REPLY, on).apply()
+    /** Read the box before "Gönderdim" (Ayarlar; on unless switched off). */
+    fun verifies(c: Context) = prefs(c).getBoolean(KEY_VERIFY, true)
+    fun setVerifies(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_VERIFY, on).apply()
     fun group(c: Context): String = prefs(c).getString(KEY_GROUP, null) ?: DEFAULT_GROUP
     fun setGroup(c: Context, name: String) = prefs(c).edit().putString(KEY_GROUP, name.trim()).apply()
 
@@ -141,7 +153,7 @@ object Requests {
                 o.optLong("id", o.getLong("t")), o.getLong("t"), o.optString("s"), o.optString("x"), o.optBoolean("v"),
                 str("d"), str("m"), str("z"), str("a"), str("c"),
                 runCatching { Status.valueOf(o.optString("st", "NEW")) }.getOrDefault(Status.NEW), o.optLong("dt"),
-                str("src"),
+                str("src"), str("col"), str("why"),
             )
         }
     }
@@ -151,7 +163,7 @@ object Requests {
         val arr = JSONArray(list.take(KEEP).map {
             JSONObject().put("id", it.id).put("t", it.time).put("s", it.sender).put("x", it.text).put("v", it.voice)
                 .put("d", it.digits ?: "").put("m", it.model ?: "").put("z", it.size ?: "").put("a", it.answer ?: "")
-                .put("c", it.code ?: "").put("st", it.status.name).put("dt", it.doneAt).put("src", it.source ?: "")
+                .put("c", it.code ?: "").put("col", it.color ?: "").put("why", it.reason ?: "").put("st", it.status.name).put("dt", it.doneAt).put("src", it.source ?: "")
         })
         listPrefs(c).edit().putString(KEY_LIST, arr.toString()).apply()
         changes.value = changes.value + 1
@@ -170,18 +182,62 @@ object Requests {
         return id
     }
 
+    // ---- Sent / not there, with a moment to take it back ---------------------------------------
+
+    /** Marked on screen but not told to anyone yet: nothing is stored until the wait is over. */
+    data class Pending(val id: Long, val status: Status, val reason: Reason?, val size: String? = null)
+
+    const val UNDO_MS = 5000L
+    val pending = kotlinx.coroutines.flow.MutableStateFlow<Pending?>(null)
+
+    /** An answer the group could not be told (WhatsApp's notification is gone): it is on the clipboard. */
+    val untold = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /**
+     * Sent / not there after [UNDO_MS]: until then it can be taken back with [undoPending] and
+     * neither the group nor the shop phone hears of it. Only one waits at a time; the one before
+     * goes out at once. [size]: another size than asked is sent. Main thread.
+     */
+    fun finishSoon(c: Context, id: Long, status: Status, reason: Reason? = null, size: String? = null) {
+        val app = c.applicationContext
+        commitPending(app)
+        pending.value = Pending(id, status, reason, size)
+        main.postDelayed({ commitPending(app) }, UNDO_MS)
+    }
+
+    fun undoPending() {
+        main.removeCallbacksAndMessages(null)
+        pending.value = null
+    }
+
+    /** The wait is over (or the app leaves the screen): the request is marked and the asker told. */
+    fun commitPending(c: Context) {
+        val p = pending.value ?: return
+        undoPending()
+        if (p.size != null) synchronized(this) { save(c, recent(c).map { if (it.id == p.id) it.copy(size = p.size) else it }) }
+        val r = recent(c).firstOrNull { it.id == p.id } ?: return
+        if (!setStatus(c, p.id, p.status, p.reason) && replies(c)) {
+            val text = replyText(c, r, p.status)
+            copyReply(c, text)
+            untold.value = text
+        }
+    }
+
     /** Sent / not there: marks the request, replies in the group, flags the row on "not there". */
     @Synchronized
-    fun setStatus(c: Context, id: Long, status: Status): Boolean {
+    fun setStatus(c: Context, id: Long, status: Status, reason: Reason? = null): Boolean {
         val list = recent(c)
         val r = list.firstOrNull { it.id == id } ?: return false
-        val updated = r.copy(status = status, doneAt = if (status.open) 0L else System.currentTimeMillis())
+        val updated = r.copy(status = status, doneAt = if (status.open) 0L else System.currentTimeMillis(), reason = reason?.name)
         save(c, list.map { if (it.id == id) updated else it })
         if (!status.open) NotificationManagerCompat.from(c).cancel(notificationId(id))
         val source = Intake.Source.of(r.source)
         val presenting = Presentation.isOn(c)
         // A real "not there" flags the row for a new sweep (not the presentation's sample ones).
-        if (status == Status.MISSING && !presenting) r.code?.let { LocationCode.parseText(it) }?.let { RowFlags.flag(c, it, r.model) }
+        // Another size on the same shelf does not make the map wrong.
+        if (status == Status.MISSING && !presenting && reason != Reason.OTHER_SIZES) r.code?.let { LocationCode.parseText(it) }?.let { RowFlags.flag(c, it, r.model) }
         // Who hears about it: a shop-floor phone reads the status itself; typed requests have no chat;
         // WhatsApp ones are answered in the group; while presenting, only the rehearsal group is.
         if (!replies(c) || status == Status.NEW || !source.repliesInGroup) return true
@@ -191,7 +247,7 @@ object Requests {
 
     /** "✅ Gönderdim: 0209 13243 46" and the like. */
     fun replyText(c: Context, r: Request, status: Status): String {
-        val what = listOfNotNull(r.model ?: r.digits, r.size).joinToString(" ").ifEmpty { c.getString(R.string.req_voice_short) }
+        val what = (if (r.codeless) r.text else listOfNotNull(r.model ?: r.digits, r.size).joinToString(" ")).ifEmpty { c.getString(R.string.req_voice_short) }
         return c.getString(
             when (status) {
                 Status.SENT -> R.string.reply_sent
@@ -263,7 +319,10 @@ object Requests {
             return
         }
         val wanted = RequestParser.parse(text)
-        if (wanted.isEmpty()) { done?.invoke(emptyList()); return }
+        if (wanted.isEmpty()) {
+            done?.invoke(if (RequestParser.codeless(text)) listOf(withoutCode(c, time, sender, text, source, notify)) else emptyList())
+            return
+        }
         val openNow = recent(c).filter { it.status.open && time - it.time < DUPLICATE_MS }
         val waiting = openNow.mapNotNull { it.digits }.toSet()
         val fresh = wanted.filter { it.digits !in waiting }
@@ -277,13 +336,43 @@ object Requests {
                 val (w, a) = pair
                 val r = Request(
                     newId(c, time, i), time, sender, text, false, w.digits, a?.model ?: w.model, w.size,
-                    a?.let { describe(c, it) }, a?.let { layout.short(it.code) }, source = source,
+                    a?.let { describe(c, it) }, a?.let { layout.short(it.code) }, source = source, color = w.color ?: a?.color,
                 )
                 record(c, r)
                 if (notify) notifyAnswer(c, r, a)
             }
             done?.invoke(again + recent(c).filter { r -> r.time == time && r.digits in fresh.map { it.digits } })
         }
+    }
+
+    /** "siyah açma 46": on the list, to be given a code (the same words again while waiting: one request). */
+    private fun withoutCode(c: Context, time: Long, sender: String, text: String, source: String?, notify: Boolean): Request {
+        recent(c).firstOrNull { it.status.open && it.codeless && it.text.trim().equals(text.trim(), ignoreCase = true) && time - it.time < DUPLICATE_MS }?.let { return it }
+        val (size, color) = RequestParser.sizeAndColor(text)
+        val r = Request(newId(c, time, 0), time, sender, text, false, null, null, size, null, null, source = source, color = color)
+        record(c, r)
+        if (notify) notifyCodeless(c, r)
+        return r
+    }
+
+    /**
+     * The waiting voice request a shared note of [seconds] belongs to: the one WhatsApp announced with
+     * that length ("🎤 Sesli mesaj (0:04)"), or the only one waiting; null when that is not clear.
+     */
+    fun voiceWaiting(c: Context, seconds: Int?): Request? {
+        val waiting = recent(c).filter { it.status.open && it.voice && it.digits == null }
+        val length = waiting.filter { r ->
+            val m = Regex("(\\d+):(\\d{2})").find(r.text) ?: return@filter false
+            seconds != null && kotlin.math.abs(m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt() - seconds) <= 1
+        }
+        return length.singleOrNull() ?: waiting.singleOrNull()?.takeIf { length.isEmpty() }
+    }
+
+    /** Not a request after all: off the list without an answer to anyone. */
+    @Synchronized
+    fun drop(c: Context, id: Long) {
+        save(c, recent(c).filter { it.id != id })
+        NotificationManagerCompat.from(c).cancel(notificationId(id))
     }
 
     /** A request told in person or by phone, typed into the queue ("0209 13243 46"). */
@@ -325,7 +414,7 @@ object Requests {
                 enableVibration(true)
                 vibrationPattern = VIBRATION
                 enableLights(true)
-                lightColor = 0xFFFFB300.toInt()
+                lightColor = 0xFF0B4FB3.toInt()
             },
         )
     }
@@ -342,9 +431,8 @@ object Requests {
         return NotificationCompat.Action(0, c.getString(label), pi)
     }
 
-    private fun queue(c: Context, id: Int): PendingIntent = PendingIntent.getActivity(
-        c, id, Intent(c, RequestsActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags(),
-    )
+    private fun activity(c: Context, id: Int, n: Int, intent: Intent): PendingIntent =
+        PendingIntent.getActivity(c, id * 3 + n, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), flags())
 
     // canNotify() checks POST_NOTIFICATIONS first; lint cannot see through the helper.
     @android.annotation.SuppressLint("MissingPermission")
@@ -358,7 +446,7 @@ object Requests {
         val body = listOfNotNull(if (a != null && a.places > 1) c.getString(R.string.req_more_places, a.places - 1) else null, who).joinToString(" · ")
         val open = PendingIntent.getActivity(
             c, id,
-            Intent(c, LocationActivity::class.java).putExtra(LocationActivity.EXTRA_QUERY, r.digits).putExtra(LocationActivity.EXTRA_REQUEST, r.id)
+            com.sweepscan.ui.FindActivity.intent(c, r.digits, r.id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             flags(),
         )
@@ -373,8 +461,16 @@ object Requests {
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
-            .addAction(statusAction(c, r, Status.SENT, R.string.req_sent))
-            .addAction(statusAction(c, r, Status.MISSING, R.string.req_missing))
+            .apply {
+                if (verifies(c)) {
+                    // The box is read first; "not there" asks why.
+                    addAction(0, c.getString(R.string.verify_scan), activity(c, id, 1, com.sweepscan.ui.MainActivity.verifyIntent(c, r.id)))
+                    addAction(0, c.getString(R.string.req_missing), activity(c, id, 2, com.sweepscan.ui.FindActivity.missingIntent(c, r.digits, r.id)))
+                } else {
+                    addAction(statusAction(c, r, Status.SENT, R.string.req_sent))
+                    addAction(statusAction(c, r, Status.MISSING, R.string.req_missing))
+                }
+            }
             .build()
         NotificationManagerCompat.from(c).notify(id, n)
     }
@@ -400,21 +496,43 @@ object Requests {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(queue(c, id))
+            .setContentIntent(activity(c, id, 0, HearActivity.intent(c, r.id)))
             .addAction(0, c.getString(R.string.req_say), say)
         if (open != null) b.addAction(0, c.getString(R.string.req_listen), open)
         NotificationManagerCompat.from(c).notify(id, b.build())
     }
 
+    @android.annotation.SuppressLint("MissingPermission")
+    private fun notifyCodeless(c: Context, r: Request) {
+        if (!canNotify(c)) return
+        channel(c)
+        val id = notificationId(r.id)
+        val give = activity(c, id, 0, HearActivity.intent(c, r.id))
+        val n = NotificationCompat.Builder(c, CHANNEL)
+            .setSmallIcon(R.drawable.ic_pin)
+            .setContentTitle(c.getString(R.string.req_codeless_title, r.text))
+            .setContentText(c.getString(R.string.req_who, r.sender, clock(r.time)))
+            .setWhen(r.time)
+            .setShowWhen(true)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_MESSAGE)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(give)
+            .addAction(0, c.getString(R.string.req_give_code), give)
+            .build()
+        NotificationManagerCompat.from(c).notify(id, n)
+    }
+
     /** A voice request whose code was said: it becomes a normal request with its answer. */
-    fun resolveVoice(c: Context, id: Long, w: RequestParser.Wanted) {
+    fun resolveVoice(c: Context, id: Long, w: RequestParser.Wanted, done: () -> Unit = {}) {
         val app = c.applicationContext as SweepScanApp
         val store = app.locations
         val layout = store.layout
         store.query({ dao -> LocationAnswer.find(dao, layout, w.digits) }) { a ->
-            val r = recent(c).firstOrNull { it.id == id } ?: return@query
-            record(c, r.copy(digits = w.digits, model = a?.model ?: w.model, size = w.size ?: r.size, answer = a?.let { describe(c, it) }, code = a?.let { layout.short(it.code) }))
+            val r = recent(c).firstOrNull { it.id == id } ?: return@query done()
+            record(c, r.copy(digits = w.digits, model = a?.model ?: w.model, size = w.size ?: r.size, color = w.color ?: r.color ?: a?.color, answer = a?.let { describe(c, it) }, code = a?.let { layout.short(it.code) }))
             NotificationManagerCompat.from(c).cancel(notificationId(id))
+            done()
         }
     }
 }

@@ -8,10 +8,11 @@ by one with an old barcode gun into the ERP (DİA). With SweepScan you sweep the
 stacked boxes, review the count, and send it.
 
 <p>
-  <img src="docs/img/home.png" width="200" alt="Home screen: search, find a product, sweep rows, requests, count a delivery">
-  <img src="docs/img/find.png" width="200" alt="Search result: the plan with the route from the entrance and the place card">
-  <img src="docs/img/shop-update.png" width="200" alt="Shop-floor phone connected to the depot phone, offering the newer version">
-  <img src="docs/img/settings.png" width="200" alt="Settings: WhatsApp requests, PC connection, shop connection, layout">
+  <img src="docs/img/home.png" width="190" alt="Jobs: search on top, waiting requests with the plate of their place, the longest waiting one first">
+  <img src="docs/img/place.png" width="190" alt="A request's place: the box label, the plate of the shelf, the part of the row">
+  <img src="docs/img/verify.png" width="190" alt="The box was scanned: wrong size, scanned 40, asked 41">
+  <img src="docs/img/racks.png" width="190" alt="Racks: each row with its plate and how fresh its last sweep is">
+  <img src="docs/img/shipment.png" width="190" alt="Shipment: the count by model, sizes and boxes">
 </p>
 
 *Screens from the sample data (Örnek veri). Download the APK from
@@ -19,13 +20,16 @@ stacked boxes, review the count, and send it.
 
 ## Using it
 
-The app opens on a home screen built around three jobs:
+Three tabs, *İşler* (jobs), *Raflar* (racks) and *Sevkiyat* (shipment). The screens use the stock
+room's own two signs: the **label** on a box and the **plate** at the end of a row (depot, row,
+shelf; yellow is the one looked for). Light by default, dark in Settings:
 
 | Job | What you do | What you get |
 |---|---|---|
-| **Ürün bul** (find a product) | type a model code, or tap the camera and point it at any box | "Büyük depo · 3. sıra · ortalarda · alttan 2. raf · 39 ×2", the shelf's photo from the last sweep, the plan with the place lit and the route from the entrance, a 3D flight from the entrance to the shelf, *find in camera* |
+| **Ara** (find a product) | type a model code, say it, or point the camera at any box | the places, nearest first; for one place the box label, the plate, "Büyük depo, 3. sıra, alttan 2. raf", the shelf's photo from the last sweep or the part of the row, the plan with the route, *find in camera* |
 | **Raf tara** (sweep rows) | pick a row from the list (the next one is suggested), sweep it left to right, *Bitir* | the map stays current; what changed (+new / −gone), Undo, next row |
-| **Talepler** (requests) | nothing: requests in the shop floor's WhatsApp group arrive as notifications | "0209 13243 → Büyük depo · 3. sıra · ortalarda"; *Sent* / *Not there* reply in the group with one tap (or swipe the card right / left); a queue with waiting times and today's numbers |
+| **Talep** (a request) | requests from the shop floor's WhatsApp group and shop phones line up on *İşler*; open one, go to the plate, scan the box | right box, wrong size, colour or model, in words and sound; *Gönderdim* opens on the right one, with five seconds to take it back before anyone is told; *Yok* shows other places first and asks why |
+| **Sesli talep** (a voice note) | share the note from WhatsApp to SweepScan | it is written down on the phone, the models it could mean are offered, one tap makes it a request; messages without a code ("siyah bot 41") wait for one |
 | **Sevkiyat say** (count a delivery) | sweep the delivered boxes, review | the count by model, colour and size; the barcodes typed into the ERP over Bluetooth, with live progress in the status bar |
 | **Mağaza** (shop-floor phone) | scan the shoe, or say / type its code and size, *İste* | the depot phone gets it with its place; this phone shows *Alındı → Bakılıyor → Gönderildi / Yok* live |
 | **Depo paneli** (shop PC) | open the address shown in Settings → *Mağaza bağlantısı* in a browser | today's numbers, the live queue with Sent / Not there, requests by hour, top models, the stock rooms in 3D |
@@ -203,7 +207,7 @@ the debug key (it is not a store build). Step-by-step phone setup in Turkish:
 | Module | What is in it |
 |---|---|
 | `:core` (plain Kotlin, no Android) | barcode tracker and its rules, stock-room layout and routes (Dijkstra + 2-opt), sweep diff, shelf level from tilt, the 3D scene (instancing data, five-face meshes, a binary glTF writer, the camera's flight path, picking), request text parser; 126 JVM tests incl. replayed phone recordings |
-| `:app` | CameraX + ML Kit + zxing-cpp + OpenCV pipeline, Room database, Filament (gltfio) for the 3D flight, depot server (LAN, mDNS, web panel with a WebGL2 3D view) and shop-floor client, screens |
+| `:app` | CameraX + ML Kit + zxing-cpp + OpenCV pipeline, Room database, depot server (LAN, mDNS, web panel with a WebGL2 3D view) and shop-floor client, screens |
 
 Screens are Jetpack Compose + Material 3 on one design system (`ui/theme`: colours, type, shapes,
 components); the camera and the 2D plan stay Views and sit inside them. The shop-floor
@@ -225,7 +229,7 @@ blur, defocus, sensor noise):
 3. **Emulator scenes** for the counting logic (below).
 4. **Device tests against the R8 build:** `gradlew -Pr8test :app:assembleFullR8test
    :app:assembleFullR8testAndroidTest`, then `am instrument` (database migrations,
-   screens, the closable answer sheet, the 3D flight rendered off screen, shelf photos, the depot server end to end, OpenCV
+   screens, the closable answer sheet, the find screen in both looks, shelf photos, the depot server end to end, OpenCV
    optical flow, the decode and OCR benchmarks), so nothing a library needs at run time was
    removed by R8.
 

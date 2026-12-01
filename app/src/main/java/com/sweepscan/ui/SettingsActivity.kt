@@ -11,23 +11,21 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.sweepscan.ui.theme.OptionRow
 import com.sweepscan.ui.theme.SectionLabel
 import com.sweepscan.ui.theme.SettingRow
 import com.sweepscan.ui.theme.Space
-import com.sweepscan.ui.theme.SweepCard
 import com.sweepscan.ui.theme.SweepScreen
 import com.sweepscan.ui.theme.SweepTheme
+import com.sweepscan.ui.theme.Themes
 import com.sweepscan.R
 import com.sweepscan.SweepScanApp
 
@@ -75,29 +73,29 @@ class SettingsActivity : AppCompatActivity() {
         setContent { SweepTheme { SettingsList() } }
     }
 
+    /** Light or dark; applied at once on every screen. */
+    @Composable
+    private fun ThemePicker() {
+        androidx.compose.foundation.layout.Row(
+            Modifier.padding(horizontal = Space.l, vertical = Space.xs),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(Space.s),
+        ) {
+            for (dark in listOf(false, true)) OptionRow(
+                stringResource(if (dark) R.string.theme_dark else R.string.theme_light), Themes.dark == dark,
+                Modifier.weight(1f).testTag(if (dark) "theme_dark" else "theme_light"),
+            ) { Themes.set(this@SettingsActivity, dark) }
+        }
+    }
+
     @Composable
     private fun SettingsList() {
-        // Each section is one card, its settings rows inside.
-        val groups = remember(entries) {
-            val out = mutableListOf<Pair<Int, MutableList<Entry.Item>>>()
-            for (e in entries) when (e) {
-                is Entry.Section -> out += e.title to mutableListOf()
-                is Entry.Item -> out.lastOrNull()?.second?.add(e)
-            }
-            out
-        }
-        SweepScreen(title = stringResource(R.string.settings), onBack = ::finish, backDescription = stringResource(R.string.back)) {
-            for ((title, items) in groups) {
-                item(key = "s$title") { SectionLabel(stringResource(title)) }
-                item(key = "c$title") {
-                    SweepCard {
-                        Column(Modifier.padding(horizontal = Space.m, vertical = Space.xs)) {
-                            items.forEachIndexed { i, it ->
-                                if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                                SettingRow(it.title, it.sub, onClick = it.onClick)
-                            }
-                        }
-                    }
+        SweepScreen(title = stringResource(R.string.settings), onBack = ::finish) {
+            item(key = "theme") { SectionLabel(stringResource(R.string.look_title)) }
+            item(key = "theme_pick") { ThemePicker() }
+            entries.forEach { e ->
+                when (e) {
+                    is Entry.Section -> item { SectionLabel(stringResource(e.title)) }
+                    is Entry.Item -> item { SettingRow(e.title, e.sub, onClick = e.onClick) }
                 }
             }
         }
@@ -129,6 +127,7 @@ class SettingsActivity : AppCompatActivity() {
                 com.sweepscan.request.Requests.setReplies(this, !replies)
                 refresh()
             }
+            verifyItem()
             section(R.string.set_pc)
             item(getString(R.string.set_pc_title), PcControls.statusLine(this)) {
                 if (bluetoothGranted()) PcControls.showMenu(this) { refresh() } else btPermissions.launch(btPermissionList())
@@ -165,6 +164,7 @@ class SettingsActivity : AppCompatActivity() {
             com.sweepscan.request.Requests.setReplies(this, !replies)
             refresh()
         }
+        verifyItem()
 
         section(R.string.set_pc)
         item(getString(R.string.set_pc_title), PcControls.statusLine(this)) {
@@ -172,6 +172,15 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         restOfSettings()
+    }
+
+    /** "Gönderdim" only after the box was read (or looked at). */
+    private fun verifyItem() {
+        val on = com.sweepscan.request.Requests.verifies(this)
+        item(getString(R.string.verify_setting), getString(if (on) R.string.verify_setting_on else R.string.verify_setting_off)) {
+            com.sweepscan.request.Requests.setVerifies(this, !on)
+            refresh()
+        }
     }
 
     private fun restOfSettings() {
@@ -237,7 +246,7 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         section(R.string.set_about)
-        item(getString(R.string.set_howto), getString(R.string.set_howto_sub)) { startActivity(Intent(this, OnboardingActivity::class.java)) }
+        item(getString(R.string.set_howto), getString(R.string.set_howto_sub)) { startActivity(Intent(this, OnboardingActivity::class.java).putExtra(OnboardingActivity.EXTRA_HOWTO, true)) }
         item(getString(R.string.set_version), "SweepScan " + packageManager.getPackageInfo(packageName, 0).versionName) {}
         crashReports()
     }

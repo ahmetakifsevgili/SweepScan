@@ -136,7 +136,7 @@ data class TrackerConfig(
     val priorFirst: Boolean = true,
 )
 
-/** What the overlay draws. [unreadable] = a label located but never read (a "ghost"). */
+/** What the overlay draws. [unreadable] = a label located but never read (a "ghost", numbered by [ghost]). */
 data class TrackView(
     val id: Long,
     val box: Box,
@@ -144,6 +144,7 @@ data class TrackView(
     val counted: Boolean,
     val visible: Boolean,
     val unreadable: Boolean = false,
+    val ghost: Int = 0,
 )
 
 /** Undercount warnings: labels seen but never read, tracks read too few times to count. */
@@ -263,6 +264,9 @@ class BarcodeTracker(private val config: TrackerConfig = TrackerConfig()) {
     private val unread = UnreadTracker(
         config.lostTimeoutMs, config.unreadMinFrames, config.matchGate, config.reidWindowMs, config.reidHoldMaxMs,
     )
+
+    /** The unread labels reported by the last [update] or [reset] (their [TrackView.ghost]). */
+    val endedUnread: List<Int> get() = unread.ended
 
     /** Forgets everything; returns the warnings for tracks and ghosts still open. */
     fun reset(): Suspects {
@@ -418,7 +422,7 @@ class BarcodeTracker(private val config: TrackerConfig = TrackerConfig()) {
         }
 
         val views = active.map { TrackView(it.id, it.box, it.value(), it.countedValue != null, it.seenThisFrame) } +
-            unread.boxes().map { (box, visible) -> TrackView(-1, box, null, counted = false, visible = visible, unreadable = true) }
+            unread.followed().map { g -> TrackView(-1, g.box, null, counted = false, visible = g.seenThisFrame, unreadable = true, ghost = g.id) }
         return FrameResult(
             views, newly, shiftX, shiftY, source, filtered.verdicts,
             Suspects(unreadable, uncounted), unread.count, attempts.toList(),

@@ -1,5 +1,10 @@
 package com.sweepscan.server
 
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -26,6 +31,9 @@ import java.util.concurrent.TimeUnit
  */
 @RunWith(AndroidJUnit4::class)
 class DepotServerTest {
+
+    @get:org.junit.Rule
+    val compose = androidx.compose.ui.test.junit4.createEmptyComposeRule()
 
     private val app get() = ApplicationProvider.getApplicationContext<SweepScanApp>()
     private val port = 18737
@@ -98,6 +106,53 @@ class DepotServerTest {
         val find = await<JSONObject> { client.find("0777 12345", it) }.getOrThrow()
         assertTrue(find.getBoolean("found"))
         assertEquals("B-5", find.getString("code"))
+    }
+
+    /** "Not there": the same size in models of the same group, the closest code first. */
+    @Test
+    fun nearCodesInTheSameSize() {
+        val store = app.locations
+        store.learnModel("4731710559111", ModelText("0777 12399", "KAHVE", "41"), "test")
+        store.learnModel("4731710559128", ModelText("0777 12350", "BEYAZ", "41"), "test")
+        store.learnModel("4731710559135", ModelText("0777 12346", "BEYAZ", "40"), "test")
+        val saved = CountDownLatch(1)
+        store.saveSnapshot(
+            ColumnRecorder.Snapshot(LocationCode("B", "5", 1), listOf("4731710559999", "4731710559111", "4731710559128", "4731710559135"), System.currentTimeMillis()),
+        ) { saved.countDown() }
+        assertTrue(saved.await(10, TimeUnit.SECONDS))
+        val near = await<JSONObject> { client.find("0777 12345 41", it) }.getOrThrow().getJSONArray("near")
+        assertEquals(listOf("0777 12350", "0777 12399"), (0 until near.length()).map { near.getJSONObject(it).getString("model") })
+        // Without a size there is nothing to compare.
+        assertEquals(0, await<JSONObject> { client.find("0777 12345", it) }.getOrThrow().getJSONArray("near").length())
+    }
+
+    /** The same, on the shop phone's screen: "not there" → another code in that size, one tap to ask for it. */
+    @Test
+    fun shopScreenOffersANearCode() {
+        val store = app.locations
+        store.learnModel("4731710559128", ModelText("0777 12350", "BEYAZ", "41"), "test")
+        val saved = CountDownLatch(1)
+        store.saveSnapshot(ColumnRecorder.Snapshot(LocationCode("B", "5", 1), listOf("4731710559999", "4731710559128"), System.currentTimeMillis())) { saved.countDown() }
+        assertTrue(saved.await(10, TimeUnit.SECONDS))
+        app.getSharedPreferences("requests", android.content.Context.MODE_PRIVATE).edit().remove("list").commit()
+        client.mine = emptySet()
+        val made = await<JSONObject> { client.send("0777 12345 41", null, null, it) }.getOrThrow().getJSONArray("requests").getJSONObject(0).getLong("id")
+        client.mine = setOf(made)
+        assertTrue(Requests.setStatus(app, made, Requests.Status.MISSING))
+        androidx.test.core.app.ActivityScenario.launch(com.sweepscan.ui.ShopActivity::class.java).use {
+            fun wait(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitUntil(10_000) { compose.onAllNodesWithText("0777 12345").fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("0777 12345").performClick()
+            wait("near_0777 12350")
+            compose.onNodeWithTag("near_0777 12350").performClick()
+            Thread.sleep(500)
+            InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { b ->
+                java.io.File(app.filesDir, "shot-near.png").outputStream().use { b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            }
+            compose.onNodeWithTag("ask_size").performClick()
+            compose.waitUntil(8000) { Requests.recent(app).any { it.model == "0777 12350" && it.size == "41" } }
+        }
+        app.getSharedPreferences("requests", android.content.Context.MODE_PRIVATE).edit().remove("list").commit()
     }
 
     @Test
@@ -181,7 +236,8 @@ class DepotServerTest {
             var ping: String? = null
             for (i in 0 until 30) {
                 ping = runCatching { java.net.URL("http://127.0.0.1:${DepotServer.PORT}/api/ping").readText() }.getOrNull()
-                if (ping != null) break
+                // The server answers a moment before the service marks itself running.
+                if (ping != null && DepotService.running) break
                 Thread.sleep(200)
             }
             assertTrue("ping: $ping", ping?.contains("\"role\":\"depot\"") == true)

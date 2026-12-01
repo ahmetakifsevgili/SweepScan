@@ -8,27 +8,35 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.sweepscan.R
-import com.sweepscan.ui.LocationActivity
+import com.sweepscan.SweepScanApp
 
 /**
  * "Söyle": the phone's speech recogniser listens (Turkish), the code heard opens the search
- * screen. Used for voice requests (the app cannot hear WhatsApp's voice notes itself) and from
- * the microphone on the home screen.
+ * screen. Used from a voice request's notification and from the microphone on the home screen;
+ * a voice note itself is shared to [HearActivity].
  */
 class VoiceRequestActivity : AppCompatActivity() {
 
     private val listen = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         val heard = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS).orEmpty()
-        val wanted = heard.firstNotNullOfOrNull { RequestParser.parseSpoken(it) }
+        if (heard.isEmpty()) {
+            finish()
+            return@registerForActivityResult
+        }
+        (application as SweepScanApp).locations.query({ dao -> dao.knownModels().map { it.modelDigits } }) { models ->
+            // Any of the recogniser's readings that is a model the depot has; else the first that is a code.
+            val known = heard.firstNotNullOfOrNull { h -> SpokenCode.guesses(h, models).firstOrNull { it.known && !it.close }?.wanted }
+            open(known ?: heard.firstNotNullOfOrNull { RequestParser.parseSpoken(it) }, heard.first())
+        }
+    }
+
+    private fun open(wanted: RequestParser.Wanted?, heard: String) {
         if (wanted != null) {
             val request = intent.getLongExtra(EXTRA_REQUEST, 0L)
             if (request != 0L) Requests.resolveVoice(this, request, wanted)
-            startActivity(
-                Intent(this, LocationActivity::class.java).putExtra(LocationActivity.EXTRA_QUERY, wanted.digits)
-                    .putExtra(LocationActivity.EXTRA_REQUEST, request),
-            )
-        } else if (heard.isNotEmpty()) {
-            Toast.makeText(this, getString(R.string.voice_no_code, heard.first()), Toast.LENGTH_LONG).show()
+            startActivity(com.sweepscan.ui.FindActivity.intent(this, wanted.digits, request))
+        } else {
+            Toast.makeText(this, getString(R.string.voice_no_code, heard), Toast.LENGTH_LONG).show()
         }
         finish()
     }

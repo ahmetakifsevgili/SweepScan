@@ -1,9 +1,7 @@
 package com.sweepscan.ui
 
 import android.view.View
-import android.view.Window
 import androidx.core.view.ViewCompat
-import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 
 /**
@@ -30,15 +28,5 @@ object SystemBars {
             insets
         }
         ViewCompat.requestApplyInsets(view)
-    }
-
-    /** Dark status/navigation icons on a light screen, light icons in night mode. */
-    fun matchIconsToTheme(window: Window) {
-        // The whole app is dark (since 0.5.0): light icons everywhere.
-        val night = true
-        WindowCompat.getInsetsController(window, window.decorView).apply {
-            isAppearanceLightStatusBars = !night
-            isAppearanceLightNavigationBars = !night
-        }
     }
 }

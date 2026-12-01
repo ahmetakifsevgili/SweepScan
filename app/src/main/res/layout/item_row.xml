@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:layout_marginTop="6dp"
+    android:layout_marginTop="0dp"
     android:background="@drawable/row_bg"
     android:foreground="?attr/selectableItemBackground"
     android:gravity="center_vertical"
@@ -16,9 +16,9 @@
         android:id="@+id/row_code"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:fontFamily="monospace"
+        android:fontFeatureSettings="tnum"
         android:minWidth="92dp"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/ink"
         android:textSize="17sp"
         android:textStyle="bold" />
 
@@ -32,14 +32,14 @@
             android:id="@+id/row_title"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#FFFFFF"
+            android:textColor="@color/ink"
             android:textSize="15sp" />
 
         <TextView
             android:id="@+id/row_sub"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:textColor="#B0B8C1"
+            android:textColor="@color/mut"
             android:textSize="13sp"
             android:visibility="gone" />
     </LinearLayout>
@@ -50,6 +50,6 @@
         android:layout_height="wrap_content"
         android:layout_marginStart="8dp"
         android:gravity="end"
-        android:textColor="#B0B8C1"
+        android:textColor="@color/mut"
         android:textSize="12sp" />
 </LinearLayout>

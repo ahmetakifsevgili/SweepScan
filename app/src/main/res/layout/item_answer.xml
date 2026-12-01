@@ -13,7 +13,7 @@
         android:id="@+id/answer_where"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="#FFB300"
+        android:textColor="@color/ink"
         android:textSize="21sp"
         android:textStyle="bold" />
 
@@ -22,7 +22,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="2dp"
-        android:textColor="#FFFFFF"
+        android:textColor="@color/ink"
         android:textSize="18sp"
         android:textStyle="bold" />
 
@@ -31,27 +31,8 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="#B0B8C1"
+        android:textColor="@color/mut"
         android:textSize="14sp" />
-
-    <!-- The flight to the shelf in 3D (ShelfSceneView, added from code where OpenGL ES 3 runs). -->
-    <FrameLayout
-        android:id="@+id/answer_scene_box"
-        android:layout_width="match_parent"
-        android:layout_height="240dp"
-        android:layout_marginTop="10dp"
-        android:background="@drawable/scene_placeholder"
-        android:visibility="gone">
-
-        <TextView
-            android:id="@+id/answer_scene_wait"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center"
-            android:text="@string/shelf3d_loading"
-            android:textColor="#8B95A1"
-            android:textSize="13sp" />
-    </FrameLayout>
 
     <!-- The shelf as it was when the label was last read (ShelfMemory), the label framed. -->
     <FrameLayout
@@ -76,7 +57,7 @@
             android:layout_gravity="bottom|start"
             android:layout_margin="8dp"
             android:background="@drawable/pill"
-            android:backgroundTint="#CC0E1013"
+            android:backgroundTint="#B3000000"
             android:paddingHorizontal="10dp"
             android:paddingVertical="3dp"
             android:textColor="#FFFFFF"

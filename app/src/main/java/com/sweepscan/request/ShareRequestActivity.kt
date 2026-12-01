@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.sweepscan.R
-import com.sweepscan.ui.LocationActivity
 
 /**
  * WhatsApp → long press a message → Paylaş → SweepScan: the code in the message becomes a request
@@ -20,6 +19,13 @@ class ShareRequestActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
         val wanted = RequestParser.parse(text)
+        if (RequestParser.codeless(text)) {
+            Intake.message(this, Intake.Source.SHARE, getString(R.string.share_sender), text, notify = false) { made ->
+                made.firstOrNull()?.let { startActivity(HearActivity.intent(this, it.id)) }
+                finish()
+            }
+            return
+        }
         if (wanted.isEmpty()) {
             Toast.makeText(this, R.string.req_add_no_code, Toast.LENGTH_LONG).show()
             finish()
@@ -30,9 +36,7 @@ class ShareRequestActivity : AppCompatActivity() {
         Intake.message(this, Intake.Source.SHARE, getString(R.string.share_sender), text, notify = false) { made ->
             val id = made.firstOrNull { it.digits == first.digits }?.id ?: 0L
             startActivity(
-                Intent(this, LocationActivity::class.java)
-                    .putExtra(LocationActivity.EXTRA_QUERY, first.digits)
-                    .putExtra(LocationActivity.EXTRA_REQUEST, id),
+                com.sweepscan.ui.FindActivity.intent(this, first.digits, id),
             )
             finish()
         }

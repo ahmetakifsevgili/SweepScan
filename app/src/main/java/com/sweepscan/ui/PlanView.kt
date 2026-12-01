@@ -13,6 +13,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import com.sweepscan.R
 import com.sweepscan.location.Face
 import com.sweepscan.location.LocationCode
 import com.sweepscan.location.Pt
@@ -70,10 +71,17 @@ class PlanView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private fun changed() {
         // TalkBack reads the map as one item: what it is and the place it marks.
         val marked = (listOfNotNull(selected) + highlighted).distinct().take(3)
-        contentDescription = if (marked.isEmpty()) context.getString(com.sweepscan.R.string.plan_a11y)
-        else context.getString(com.sweepscan.R.string.plan_a11y_marked, marked.joinToString(", ") { it.text })
+        contentDescription = if (marked.isEmpty()) context.getString(R.string.plan_a11y)
+        else context.getString(R.string.plan_a11y_marked, marked.joinToString(", ") { it.text })
         invalidate()
     }
+
+    // The theme's colours (values / values-night).
+    private fun c(id: Int) = androidx.core.content.ContextCompat.getColor(context, id)
+    private val ground = c(R.color.plan_ground)
+    private val floor = c(R.color.plan_floor)
+    private val ink = c(R.color.ink)
+    private val mut = c(R.color.mut)
 
     private val density = resources.displayMetrics.density
     private val view = Matrix()
@@ -83,31 +91,31 @@ class PlanView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     private var animator: ValueAnimator? = null
 
     // Palette: contrast measured against the floor (see reports/Konum uygulaması profesyonel tasarım.md).
-    private val floorPaint = fill(FLOOR)
-    private val wallPaint = stroke(WALL).apply { strokeCap = Paint.Cap.SQUARE; strokeJoin = Paint.Join.MITER }
-    private val rackFill = fill(RACK)
-    private val blockFill = fill(0xFF24292F.toInt())
-    private val blockOutline = stroke(0xFF4A535D.toInt())
-    private val rackOutline = stroke(RACK_OUTLINE)
-    private val freshFill = fill(FRESH)
-    private val hatch = stroke(OLD_HATCH)
-    private val slotPaint = stroke(FLOOR)
-    private val facePaint = stroke(FACE)
-    private val targetFill = fill(TARGET)
-    private val ringPaint = stroke(0xFFFFFFFF.toInt())
-    private val rowLine = stroke(0xFFFFFFFF.toInt())
-    private val casing = stroke(BACKGROUND).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val casingFill = fill(BACKGROUND)
-    private val routePaint = stroke(ROUTE).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
-    private val routeEnd = fill(ROUTE)
-    private val badge = fill(0xFFE3E8ED.toInt())
-    private val badgeText = text(BACKGROUND, 11f, true)
-    private val depotText = text(0xFFE3E8ED.toInt(), 13f, true)
-    private val dimDepotText = text(0xFF8B95A1.toInt(), 13f, true)
-    private val entrancePaint = fill(ENTRANCE)
-    private val entranceText = text(ENTRANCE, 12f, true)
-    private val stopFill = fill(TARGET)
-    private val stopText = text(ON_TARGET, 12f, true)
+    private val floorPaint = fill(floor)
+    private val wallPaint = stroke(ink).apply { strokeCap = Paint.Cap.SQUARE; strokeJoin = Paint.Join.MITER }
+    private val rackFill = fill(c(R.color.plan_rack))
+    private val blockFill = fill(c(R.color.plan_block))
+    private val blockOutline = stroke(mut)
+    private val rackOutline = stroke(ink)
+    private val freshFill = fill(c(R.color.plan_fresh))
+    private val hatch = stroke(c(R.color.plan_hatch))
+    private val slotPaint = stroke(c(R.color.line))
+    private val facePaint = stroke(ink)
+    private val targetFill = fill(c(R.color.hit))
+    private val ringPaint = stroke(ink)
+    private val rowLine = stroke(ink)
+    private val casing = stroke(floor).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val casingFill = fill(floor)
+    private val routePaint = stroke(c(R.color.plan_route)).apply { strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
+    private val routeEnd = fill(c(R.color.plan_route))
+    private val badge = fill(c(R.color.plate))
+    private val badgeText = text(c(R.color.on_plate), 13f, false).apply { typeface = androidx.core.content.res.ResourcesCompat.getFont(context, R.font.barlow_condensed_bold) }
+    private val depotText = text(ink, 14f, true)
+    private val dimDepotText = text(mut, 13f, true)
+    private val entrancePaint = fill(c(R.color.act))
+    private val entranceText = text(c(R.color.act), 13f, true)
+    private val stopFill = fill(c(R.color.hit))
+    private val stopText = text(c(R.color.on_hit), 12f, true)
 
     private fun fill(c: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c }
     private fun stroke(c: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; color = c }
@@ -256,7 +264,7 @@ class PlanView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
     override fun onDraw(canvas: Canvas) {
         val l = layout ?: return
         if (fitPending) fit()
-        canvas.drawColor(BACKGROUND)
+        canvas.drawColor(ground)
         val s = currentScale()
         val px = density / s // one dp in plan units
         canvas.save()
@@ -374,7 +382,7 @@ class PlanView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             for (r in d.rows) {
                 badgeRect(r, taken, rect)
                 taken += RectF(rect)
-                canvas.drawRoundRect(rect, 4f * density, 4f * density, badge)
+                canvas.drawRoundRect(rect, 3f * density, 3f * density, badge)
                 canvas.drawText(r.name, rect.centerX(), rect.centerY() + 4f * density, badgeText)
             }
             val at = d.label ?: Pt((d.rows.minOf { it.rect.x } + d.rows.maxOf { it.rect.x + it.rect.w }) / 2, d.rows.minOf { it.rect.y } - 8f)
@@ -439,22 +447,5 @@ class PlanView @JvmOverloads constructor(context: Context, attrs: AttributeSet? 
             candidates.firstOrNull { c -> taken.none { RectF.intersects(it, c) } }
                 ?: RectF(own.centerX() - half, own.centerY() - half, own.centerX() + half, own.centerY() + half),
         )
-    }
-
-    companion object {
-        const val BACKGROUND = 0xFF0E1013.toInt()
-        const val FLOOR = 0xFF1A1D21.toInt()
-        const val WALL = 0xFF8B95A1.toInt()
-        const val RACK = 0xFF2E353D.toInt()
-        const val RACK_OUTLINE = 0xFF7A8591.toInt()
-        const val FACE = 0xFFCFD8DC.toInt()
-        const val FRESH = 0xFF2C5A4A.toInt()
-        const val OLD_HATCH = 0xFF8B95A1.toInt()
-        /** The searched columns. Text on it uses [ON_TARGET] (white on amber is unreadable). */
-        const val TARGET = 0xFFFFB300.toInt()
-        const val ON_TARGET = 0xFF241A00.toInt()
-        /** Okabe-Ito sky blue: readable for colour-blind eyes, distinct from the amber. */
-        const val ROUTE = 0xFF56B4E9.toInt()
-        const val ENTRANCE = 0xFF3DDC97.toInt()
     }
 }

@@ -38,11 +38,11 @@ class HomeWidget : AppWidgetProvider() {
                 R.id.widget_label,
                 if (waiting == 0) c.getString(R.string.widget_none) else c.getString(R.string.widget_waiting),
             )
-            v.setOnClickPendingIntent(R.id.widget_requests, activity(c, 1, Intent(c, RequestsActivity::class.java)))
+            v.setOnClickPendingIntent(R.id.widget_requests, activity(c, 1, Intent(c, HomeActivity::class.java)))
             v.setOnClickPendingIntent(R.id.widget_scan, activity(c, 2, MainActivity.intent(c, MainActivity.Task.LOOKUP)))
             v.setOnClickPendingIntent(
                 R.id.widget_search,
-                activity(c, 3, Intent(c, LocationActivity::class.java).putExtra(LocationActivity.EXTRA_FOCUS, true)),
+                activity(c, 3, FindActivity.intent(c, null)),
             )
             return v
         }

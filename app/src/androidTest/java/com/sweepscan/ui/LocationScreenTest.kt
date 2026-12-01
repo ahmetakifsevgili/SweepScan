@@ -133,28 +133,7 @@ class LocationScreenTest {
         val bitmap = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(bitmap)
         root.draw(canvas)
-        // A window drawing skips the 3D card's surface: draw its shot there, rendered off screen.
-        for (v in sceneViews(root)) {
-            val shot = v.shown ?: continue
-            if (v.width <= 0 || v.height <= 0) continue
-            val at = IntArray(2).also { v.getLocationInWindow(it) }
-            val pic = runCatching { com.sweepscan.twin.OffscreenRender.render(shot, v.width, v.height, shot.flight.seconds + 0.3f) }.getOrNull() ?: continue
-            val r = 16f * a.resources.displayMetrics.density
-            val clip = android.graphics.Path().apply {
-                addRoundRect(at[0].toFloat(), at[1].toFloat(), (at[0] + v.width).toFloat(), (at[1] + v.height).toFloat(), r, r, android.graphics.Path.Direction.CW)
-            }
-            canvas.save()
-            canvas.clipPath(clip)
-            canvas.drawBitmap(pic, at[0].toFloat(), at[1].toFloat(), null)
-            canvas.restore()
-        }
         File(a.filesDir, "$name.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    private fun sceneViews(v: android.view.View): List<com.sweepscan.twin.ShelfSceneView> = when (v) {
-        is com.sweepscan.twin.ShelfSceneView -> listOf(v)
-        is android.view.ViewGroup -> (0 until v.childCount).flatMap { sceneViews(v.getChildAt(it)) }
-        else -> emptyList()
     }
 
     /** The four sheet modes on the sample data, saved as files/shot-*.png for a visual check. */
@@ -245,15 +224,15 @@ class LocationScreenTest {
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             Thread.sleep(1500)
             scenario.onActivity { a ->
-                assertEquals(a.getString(R.string.task_map), a.findViewById<TextView>(R.id.mode_chip).text.toString())
-                assertEquals(a.getString(R.string.map_column, "B-3", 0), a.findViewById<TextView>(R.id.total_text).text.toString())
+                assertEquals("B-3", a.findViewById<TextView>(R.id.mode_chip).text.toString())
+                assertEquals("0", a.findViewById<TextView>(R.id.total_text).text.toString())
                 // The PC chip belongs to counting a delivery only.
                 assertEquals(android.view.View.GONE, a.findViewById<android.view.View>(R.id.status_text).visibility)
                 a.findViewById<android.view.View>(R.id.btn_scan).performClick() // pause: the row stays open
             }
             Thread.sleep(300)
             scenario.onActivity { a ->
-                assertEquals(a.getString(R.string.map_column, "B-3", 0), a.findViewById<TextView>(R.id.total_text).text.toString())
+                assertEquals("B-3", a.findViewById<TextView>(R.id.mode_chip).text.toString())
             }
         }
     }
@@ -280,19 +259,45 @@ class LocationScreenTest {
         }
         made.await(10, TimeUnit.SECONDS)
         try {
-            for ((cls, name) in listOf(
-                HomeActivity::class.java to "shot-home",
-                RowListActivity::class.java to "shot-rows",
-                SettingsActivity::class.java to "shot-settings",
-                OnboardingActivity::class.java to "shot-intro",
-                RequestsActivity::class.java to "shot-requests",
-                ShopActivity::class.java to "shot-shop",
-            )) {
-                ActivityScenario.launch(cls).use { scenario ->
-                    Thread.sleep(2000)
-                    scenario.onActivity { a -> capture(a, name) }
+            for (dark in listOf(false, true)) {
+                instrumentation.runOnMainSync { com.sweepscan.ui.theme.Themes.set(app, dark) }
+                val t = if (dark) "-dark" else ""
+                val jobs = com.sweepscan.request.Requests.recent(app)
+                val request = jobs.first { it.status.open && it.digits == "01592010" }
+                fun shot(intent: Intent, name: String, wait: Long = 1800, then: (android.app.Activity) -> Unit = {}) {
+                    ActivityScenario.launch<android.app.Activity>(intent).use { scenario ->
+                        Thread.sleep(wait)
+                        scenario.onActivity { then(it) }
+                        Thread.sleep(1200)
+                        scenario.onActivity { a -> capture(a, name + t) }
+                    }
                 }
+                fun plain(cls: Class<*>) = Intent(app, cls)
+                shot(plain(HomeActivity::class.java), "shot-home")
+                shot(plain(RowListActivity::class.java), "shot-rows")
+                shot(plain(SettingsActivity::class.java), "shot-settings")
+                shot(plain(OnboardingActivity::class.java), "shot-intro")
+                shot(plain(ShopActivity::class.java), "shot-shop")
+                shot(FindActivity.intent(app, request.digits, request.id), "shot-place")
+                shot(FindActivity.missingIntent(app, request.digits, request.id), "shot-missing")
+                shot(FindActivity.intent(app, "0159"), "shot-find-list")
+                shot(FindActivity.intent(app, "0159 2000"), "shot-find-places")
+                shot(FindActivity.intent(app, "0999 9999"), "shot-find-none")
+                shot(MainActivity.verifyIntent(app, request.id), "shot-verify")
+                shot(MainActivity.verifyIntent(app, request.id), "shot-verify-right", then = { (it as MainActivity).judge(com.sweepscan.location.DemoData.barcode(1, 5)) })
+                shot(MainActivity.verifyIntent(app, request.id), "shot-verify-wrong", then = { (it as MainActivity).judge(com.sweepscan.location.DemoData.barcode(1, 4)) })
+                instrumentation.runOnMainSync {
+                    app.session.clear()
+                    for ((i, z) in listOf(0 to 2, 0 to 2, 1 to 4, 3 to 1, 5 to 3)) app.session.add(com.sweepscan.location.DemoData.barcode(i, z), manual = true)
+                }
+                shot(plain(SessionActivity::class.java), "shot-ship")
+                instrumentation.runOnMainSync { app.session.lastId().let { app.session.markUncertain(it) } }
+                shot(plain(SessionActivity::class.java), "shot-ship-lost")
+                instrumentation.runOnMainSync { app.session.clear() }
+                shot(Intent(app, LocationActivity::class.java).putExtra(LocationActivity.EXTRA_QUERY, "0159 2000"), "shot-plan", wait = 2500)
+                shot(MainActivity.intent(app, MainActivity.Task.MAP).putExtra(MainActivity.EXTRA_ROW, "B-3"), "shot-sweep", wait = 2500)
             }
+            instrumentation.runOnMainSync { com.sweepscan.ui.theme.Themes.set(app, false) }
             // The camera screen's controls (the picture itself is a surface a window drawing skips).
             ActivityScenario.launch<MainActivity>(MainActivity.intent(app, MainActivity.Task.MAP).putExtra(MainActivity.EXTRA_ROW, "B-3")).use { scenario ->
                 Thread.sleep(2500)

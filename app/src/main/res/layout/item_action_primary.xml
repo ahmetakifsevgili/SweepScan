@@ -9,4 +9,5 @@
     android:maxLines="1"
     android:textSize="14sp"
     android:textStyle="bold"
+    app:cornerRadius="4dp"
     app:iconSize="18dp" />

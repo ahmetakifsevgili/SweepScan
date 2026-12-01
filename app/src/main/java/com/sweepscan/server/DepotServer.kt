@@ -130,10 +130,15 @@ class DepotServer(context: Context, private val port: Int = PORT) {
         val wanted = RequestParser.parse(q).firstOrNull()
             ?: return MiniHttp.Response.json(400, JSONObject().put("error", "no_code").toString())
         val layout = app.locations.layout
-        val a = await { dao -> LocationAnswer.find(dao, layout, wanted.digits) }
+        // With a size: what else there is in that size, for "not there".
+        val (a, near) = await { dao ->
+            val found = LocationAnswer.find(dao, layout, wanted.digits)
+            found to wanted.size?.let { LocationAnswer.near(dao, layout, found?.model ?: wanted.model, it) }.orEmpty()
+        } ?: (null to emptyList())
         val o = JSONObject().put("model", wanted.model).put("found", a != null)
+            .put("near", JSONArray(near.map { JSONObject().put("model", it.model).put("color", it.color ?: "").put("size", it.size) }))
         if (a != null) {
-            o.put("where", Requests.describe(c, a)).put("code", layout.short(a.code)).put("places", a.places)
+            o.put("color", a.color ?: "").put("where", Requests.describe(c, a)).put("code", layout.short(a.code)).put("places", a.places)
                 .put("sizes", JSONArray(a.sizes))
         }
         return ok(o)
@@ -212,7 +217,7 @@ class DepotServer(context: Context, private val port: Int = PORT) {
 
         fun requestsJson(list: List<Requests.Request>) = JSONArray(list.map { r ->
             JSONObject().put("id", r.id).put("time", r.time).put("from", r.sender).put("text", r.text)
-                .put("voice", r.voice).put("model", r.model ?: "").put("size", r.size ?: "").put("where", r.answer ?: "")
+                .put("voice", r.voice).put("model", r.model ?: "").put("color", r.color ?: "").put("size", r.size ?: "").put("where", r.answer ?: "")
                 .put("code", r.code ?: "").put("status", r.status.name).put("doneAt", r.doneAt).put("source", r.source ?: "whatsapp")
         })
 

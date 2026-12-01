@@ -1,313 +1,319 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    The camera screen: the picture fills the screen; controls float on soft gradients, not on
-    solid bars. Top: back / task, torch, settings, then the count. Bottom: zoom capsule, the last
-    counted boxes, and undo / pause / finish in thumb reach.
+    The camera screen: the picture on top, a panel under it with the one number that matters and
+    the two buttons. Over the picture only what is needed while looking at it: back / task, torch,
+    pause, settings, zoom and a hint. Results (right box, what a sweep changed) open over it all.
 -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="@color/bg">
 
-    <androidx.camera.view.PreviewView
-        android:id="@+id/preview"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <com.sweepscan.ui.OverlayView
-        android:id="@+id/overlay"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent" />
-
-    <!-- Soft shade behind the floating controls, so they read on any picture. -->
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="220dp"
-        android:layout_gravity="top"
-        android:background="@drawable/scrim_top" />
-
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="300dp"
-        android:layout_gravity="bottom"
-        android:background="@drawable/scrim_bottom" />
-
-    <!-- Paused: dims the camera picture only; every control stays on top of it. -->
-    <TextView
-        android:id="@+id/paused_overlay"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="#A6000000"
-        android:drawablePadding="12dp"
-        android:gravity="center"
-        android:lineSpacingExtra="6dp"
-        android:text="@string/paused_overlay"
-        android:textColor="#FFFFFF"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:visibility="gone"
-        app:drawableTopCompat="@drawable/ic_play_big" />
+        android:orientation="vertical">
 
-    <!-- Top: task (tap = back), torch, settings; then the count and the PC status. -->
-    <LinearLayout
-        android:id="@+id/top_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="top"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp">
-
-        <LinearLayout
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="#000000"
+            android:clipChildren="true">
 
-            <com.google.android.material.chip.Chip
-                android:id="@+id/mode_chip"
-                style="@style/GlassChip"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+            <androidx.camera.view.PreviewView
+                android:id="@+id/preview"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
-            <Space
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+            <com.sweepscan.ui.OverlayView
+                android:id="@+id/overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_locate"
-                style="@style/GlassIcon"
-                android:layout_marginEnd="8dp"
-                android:contentDescription="@string/loc_title"
-                android:visibility="gone"
-                app:icon="@drawable/ic_search" />
+            <!-- Paused: dims the camera picture only; every control stays on top of it. -->
+            <TextView
+                android:id="@+id/paused_overlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="#B3000000"
+                android:gravity="center"
+                android:lineSpacingExtra="6dp"
+                android:text="@string/paused_overlay"
+                android:textColor="#FFFFFF"
+                android:textSize="18sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_torch"
-                style="@style/GlassIcon"
-                android:layout_marginEnd="8dp"
-                android:checkable="true"
-                android:contentDescription="@string/torch"
-                app:icon="@drawable/ic_flash" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_settings"
-                style="@style/GlassIcon"
-                android:contentDescription="@string/settings"
-                app:icon="@drawable/ic_settings" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/state_pill"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="14dp"
-            android:letterSpacing="0.08"
-            android:textColor="@color/ok"
-            android:textSize="12sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/total_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:shadowColor="#80000000"
-            android:shadowRadius="8"
-            android:textColor="#FFFFFF"
-            android:textSize="30sp"
-            android:textStyle="bold" />
-
-        <com.google.android.material.chip.Chip
-            android:id="@+id/status_text"
-            style="@style/GlassChip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:ellipsize="end"
-            android:maxWidth="320dp"
-            android:maxLines="1"
-            app:chipIcon="@drawable/ic_pc"
-            app:chipIconTint="#FFFFFF" />
-
-        <TextView
-            android:id="@+id/suspects_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/glass_card"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="8dp"
-            android:textColor="#FFD58A"
-            android:textSize="14sp"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/tour_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textColor="@color/brand"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
-
-        <TextView
-            android:id="@+id/hud_text"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:fontFamily="monospace"
-            android:textColor="@color/brand"
-            android:textSize="11sp"
-            android:visibility="gone" />
-    </LinearLayout>
-
-    <View
-        android:id="@+id/count_flash"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:alpha="0"
-        android:background="@drawable/count_flash" />
-
-    <TextView
-        android:id="@+id/hint_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_gravity="center"
-        android:layout_marginHorizontal="24dp"
-        android:background="@drawable/hint_bg"
-        android:gravity="center"
-        android:paddingHorizontal="20dp"
-        android:paddingVertical="12dp"
-        android:textColor="#FFFFFF"
-        android:textSize="20sp"
-        android:textStyle="bold"
-        android:visibility="gone" />
-
-    <!-- Bottom: zoom, what was just counted, then undo, the big pause/resume, finish. -->
-    <LinearLayout
-        android:id="@+id/bottom_bar"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:orientation="vertical"
-        android:paddingHorizontal="16dp"
-        android:paddingTop="10dp"
-        android:paddingBottom="16dp">
-
-        <!-- Zoom as in a phone's camera app: one capsule, the chosen step lit. -->
-        <LinearLayout
-            android:id="@+id/quick_bar"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_gravity="center_horizontal"
-            android:layout_marginBottom="14dp"
-            android:background="@drawable/glass_capsule"
-            android:gravity="center_vertical"
-            android:orientation="horizontal"
-            android:padding="4dp">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/zoom_auto"
-                style="@style/ZoomButton"
-                android:layout_width="wrap_content"
-                android:layout_marginEnd="4dp"
-                android:checkable="true"
-                android:paddingHorizontal="12dp"
-                android:text="@string/zoom_auto" />
+            <View
+                android:id="@+id/count_flash"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:alpha="0"
+                android:background="@drawable/count_flash" />
 
             <LinearLayout
-                android:id="@+id/zoom_group"
+                android:id="@+id/top_bar"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="top"
+                android:orientation="vertical"
+                android:paddingHorizontal="12dp"
+                android:paddingTop="8dp"
+                android:paddingBottom="8dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.chip.Chip
+                        android:id="@+id/mode_chip"
+                        style="@style/CameraChip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+
+                    <TextView
+                        android:id="@+id/state_pill"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:shadowColor="#CC000000"
+                        android:shadowRadius="6"
+                        android:textColor="#FFFFFF"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_torch"
+                        style="@style/CameraIcon"
+                        android:layout_marginEnd="8dp"
+                        android:checkable="true"
+                        android:contentDescription="@string/torch"
+                        app:icon="@drawable/ic_flash" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_scan"
+                        style="@style/CameraIcon"
+                        android:layout_marginEnd="8dp"
+                        android:contentDescription="@string/pause"
+                        app:icon="@drawable/ic_pause" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/btn_settings"
+                        style="@style/CameraIcon"
+                        android:contentDescription="@string/settings"
+                        app:icon="@drawable/ic_settings" />
+                </LinearLayout>
+
+                <com.google.android.material.chip.Chip
+                    android:id="@+id/status_text"
+                    style="@style/CameraChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxWidth="320dp"
+                    android:maxLines="1"
+                    app:chipIcon="@drawable/ic_pc"
+                    app:chipIconTint="#FFFFFF" />
+
+                <TextView
+                    android:id="@+id/tour_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="#B3000000"
+                    android:paddingHorizontal="8dp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/hud_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:background="#B3000000"
+                    android:fontFamily="monospace"
+                    android:paddingHorizontal="8dp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="11sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom"
+                android:orientation="vertical"
+                android:padding="12dp">
+
+                <TextView
+                    android:id="@+id/hint_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="10dp"
+                    android:background="#FFFFFF"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="7dp"
+                    android:textColor="#14202A"
+                    android:textSize="18sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
+
+                <!-- Zoom: one strip, the chosen step lit. -->
+                <LinearLayout
+                    android:id="@+id/quick_bar"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:background="@drawable/camera_strip"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/zoom_auto"
+                        style="@style/ZoomButton"
+                        android:layout_width="wrap_content"
+                        android:checkable="true"
+                        android:paddingHorizontal="12dp"
+                        android:text="@string/zoom_auto" />
+
+                    <LinearLayout
+                        android:id="@+id/zoom_group"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/zoom_1"
+                            style="@style/ZoomButton"
+                            android:checkable="true"
+                            android:text="1×" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/zoom_15"
+                            style="@style/ZoomButton"
+                            android:checkable="true"
+                            android:text="1,5×" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/zoom_2"
+                            style="@style/ZoomButton"
+                            android:checkable="true"
+                            android:text="2×" />
+
+                        <com.google.android.material.button.MaterialButton
+                            android:id="@+id/zoom_3"
+                            style="@style/ZoomButton"
+                            android:checkable="true"
+                            android:text="3×" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <!-- The panel: the number, a line about it, what was read last, and the buttons. -->
+        <LinearLayout
+            android:id="@+id/bottom_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/bg"
+            android:orientation="vertical"
+            android:paddingHorizontal="16dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <LinearLayout
+                android:id="@+id/total_row"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:baselineAligned="true"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/total_text"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFeatureSettings="tnum"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/ink"
+                    android:textSize="46sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/total_unit"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:maxLines="1"
+                    android:textColor="@color/ink"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/total_note"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxLines="1"
+                    android:textColor="@color/mut"
+                    android:textSize="14sp" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/suspects_text"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:textColor="@color/ink"
+                android:textSize="15sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/recent_title"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:text="@string/recent_title"
+                android:textColor="@color/mut"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:id="@+id/recent_strip"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:orientation="horizontal" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:baselineAligned="false"
                 android:orientation="horizontal">
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/zoom_1"
-                    style="@style/ZoomButton"
-                    android:checkable="true"
-                    android:text="1×" />
+                    android:id="@+id/btn_undo"
+                    style="@style/PanelButton.Outlined"
+                    android:layout_marginEnd="10dp"
+                    android:text="@string/undo" />
 
                 <com.google.android.material.button.MaterialButton
-                    android:id="@+id/zoom_15"
-                    style="@style/ZoomButton"
-                    android:checkable="true"
-                    android:text="1,5×" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/zoom_2"
-                    style="@style/ZoomButton"
-                    android:checkable="true"
-                    android:text="2×" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/zoom_3"
-                    style="@style/ZoomButton"
-                    android:checkable="true"
-                    android:text="3×" />
+                    android:id="@+id/btn_finish"
+                    style="@style/PanelButton"
+                    android:text="@string/finish" />
             </LinearLayout>
         </LinearLayout>
-
-        <TextView
-            android:id="@+id/recent_title"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="2dp"
-            android:letterSpacing="0.05"
-            android:text="@string/recent_title"
-            android:textColor="#CCFFFFFF"
-            android:textSize="12sp" />
-
-        <LinearLayout
-            android:id="@+id/recent_strip"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:layout_marginBottom="14dp"
-            android:orientation="horizontal" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:baselineAligned="false"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_undo"
-                style="@style/BarButton"
-                android:text="@string/undo"
-                app:icon="@drawable/ic_undo" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_scan"
-                style="@style/Widget.Material3.Button"
-                android:layout_width="0dp"
-                android:layout_height="64dp"
-                android:layout_marginHorizontal="10dp"
-                android:layout_weight="1.3"
-                android:insetTop="0dp"
-                android:insetBottom="0dp"
-                android:maxLines="1"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="@string/pause"
-                android:textSize="17sp"
-                android:textStyle="bold"
-                app:cornerRadius="32dp"
-                app:icon="@drawable/ic_pause"
-                app:iconGravity="textStart"
-                app:iconPadding="8dp"
-                app:iconSize="24dp" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btn_finish"
-                style="@style/BarButton"
-                android:text="@string/finish"
-                app:icon="@drawable/ic_done" />
-        </LinearLayout>
     </LinearLayout>
+
+    <androidx.compose.ui.platform.ComposeView
+        android:id="@+id/result_panel"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone" />
 </FrameLayout>

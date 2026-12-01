@@ -78,6 +78,17 @@ class SweepScanApp : Application() {
         super.onCreate()
         CrashLog.install(this)
         prefs = getSharedPreferences("settings", MODE_PRIVATE)
+        com.sweepscan.ui.theme.Themes.load(this)
+        // The three tabs are activities; a tab brings its screen back instead of stacking it.
+        com.sweepscan.ui.theme.NavTargets.open = { c, tab ->
+            val cls = when (tab) {
+                com.sweepscan.ui.theme.NavTab.JOBS -> com.sweepscan.ui.HomeActivity::class.java
+                com.sweepscan.ui.theme.NavTab.RACKS -> com.sweepscan.ui.RowListActivity::class.java
+                com.sweepscan.ui.theme.NavTab.SHIP -> com.sweepscan.ui.SessionActivity::class.java
+            }
+            c.startActivity(com.sweepscan.ui.theme.NavTargets.tabIntent(c, cls))
+        }
+        registerActivityLifecycleCallbacks(leaving)
         migrate()
         openCvReady = OpenCVLoader.initLocal()
         if (!openCvReady) Log.w("SweepScan", "OpenCV failed to load; optical flow disabled")
@@ -96,6 +107,20 @@ class SweepScanApp : Application() {
         })
         // Presentation mode survives a restart: its requests keep arriving.
         com.sweepscan.request.Presentation.start(this)
+    }
+
+    /** Leaving the app: an answer still waiting for its undo seconds goes out now, not never. */
+    private val leaving = object : ActivityLifecycleCallbacks {
+        private var started = 0
+        override fun onActivityStarted(a: android.app.Activity) { started++ }
+        override fun onActivityStopped(a: android.app.Activity) {
+            if (--started == 0 && !a.isChangingConfigurations) com.sweepscan.request.Requests.commitPending(this@SweepScanApp)
+        }
+        override fun onActivityCreated(a: android.app.Activity, b: android.os.Bundle?) = Unit
+        override fun onActivityResumed(a: android.app.Activity) = Unit
+        override fun onActivityPaused(a: android.app.Activity) = Unit
+        override fun onActivitySaveInstanceState(a: android.app.Activity, b: android.os.Bundle) = Unit
+        override fun onActivityDestroyed(a: android.app.Activity) = Unit
     }
 
     fun applyTiming() {

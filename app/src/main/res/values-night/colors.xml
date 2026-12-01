@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme (chosen in the settings). -->
+    <color name="bg">#12191E</color>
+    <color name="sub">#1B242B</color>
+    <color name="ink">#EAF0F3</color>
+    <color name="mut">#A3B2BB</color>
+    <color name="line">#36444D</color>
+    <color name="act">#8AB6FF</color>
+    <color name="on_act">#0A1E3D</color>
+    <color name="plate">#EAF0F3</color>
+    <color name="on_plate">#12191E</color>
+    <color name="ok">#6CCB95</color>
+    <color name="bad">#FF9C92</color>
+    <color name="warn">#4A3D00</color>
+    <color name="on_warn">#FFF1B8</color>
+    <color name="hit">#FFD400</color>
+    <color name="on_hit">#14202A</color>
+    <color name="plan_ground">#0D1317</color>
+    <color name="plan_floor">#1B242B</color>
+    <color name="plan_rack">#26323A</color>
+    <color name="plan_block">#36444D</color>
+    <color name="plan_fresh">#1F5238</color>
+    <color name="plan_route">#8AB6FF</color>
+    <color name="plan_hatch">#6E7E88</color>
+</resources>
