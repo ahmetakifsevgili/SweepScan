@@ -1,22 +1,61 @@
 # SweepScan
 
+Ayakkabı mağazasının deposunda ürün bulma, mağazadan depoya talep ve sevkiyat sayımı için Android
+uygulaması. Depoda çalışırken gördüğüm sorunlardan çıktı.
+
+**Durum:** Uygulama ve ekranlar hazır, pilot kullanıma hazırlanıyor. Ürün varyant listesi (barkod,
+model, renk, numara) bekleniyor.
+
+[English documentation](#english)
+
+## Sorun
+
+| Adım | Bugün | SweepScan ile |
+|---|---|---|
+| Müşteri numara ister | Satış temsilcisi laptoptan DİA'ya girip stoğa bakar | Etiketi telefonla okutur, depoda görülen numaraları görür |
+| Talep depoya gider | WhatsApp grubuna yazılır | Uygulamadan istenir, durumu canlı izlenir: Alındı, Bakılıyor, Gönderildi, Yok |
+| Kutu bulunur | Yeri depocunun ezberindedir; o yokken aranır | Depo, sıra ve yol krokide görünür; yanlış kutu okutulursa uygulama uyarır |
+| Sevkiyat sayılır | Haftada 300–600 kutu eski bir bilgisayarda tek tek okutulur | Kutular kamerayla toplu sayılır, DİA'ya aktarılır |
+
+## Ekranlar
+
+**1. Mağaza: ürünü iste**
+
+| Numara seç | Talebi izle |
+|:---:|:---:|
+| <img src="docs/img/shop-size.png" width="230" alt="Ürün ekranı: depoda görülen numaralar, müşteri bekliyor seçeneği ve not"> | <img src="docs/img/shop-requests.png" width="230" alt="Depodan ürün iste ekranı: açılan talepler ve durumları"> |
+
+**2. Depo: bul, kontrol et, gönder**
+
+| Bekleyen talepler | Yol ve yer | Yanlış kutu uyarısı |
+|:---:|:---:|:---:|
+| <img src="docs/img/home.png" width="230" alt="İşler ekranı: bekleyen talepler, en uzun bekleyen üstte"> | <img src="docs/img/route.png" width="230" alt="Krokide girişten rafa yol, altında kutu etiketi ve sıra"> | <img src="docs/img/verify.png" width="230" alt="Yanlış numara uyarısı: okutulan 40, istenen 41"> |
+
+**3. Depo: rafı ve sevkiyatı say**
+
+| Raf taraması | Sevkiyat sayımı |
+|:---:|:---:|
+| <img src="docs/img/racks.png" width="230" alt="Raflar: her sıranın en son ne zaman tarandığı"> | <img src="docs/img/shipment.png" width="230" alt="Sevkiyat: model, renk ve numaraya göre sayım"> |
+
+**4. Yönetici: depo paneli**
+
+<img src="docs/img/panel.png" width="720" alt="Tarayıcıda depo paneli: günün talepleri, canlı kuyruk ve depoların 3D görünümü">
+
+*Ekranlardaki veriler örnektir. Mağaza, yol ve panel ekranları geliştirme sürümünden alınmıştır.*
+
+---
+
+<a id="english"></a>
+
+# English
+
 Turn a phone into a trigger-free, multi-barcode scanner that **counts physical boxes**, then types
 the results into any PC program over Bluetooth, the way a USB barcode gun does.
 
 Built for receiving shoe deliveries in a retail stock room: 300–600 boxes a week were scanned one
 by one with an old barcode gun into the ERP (DİA). With SweepScan you sweep the phone over the
-stacked boxes, review the count, and send it.
-
-<p>
-  <img src="docs/img/home.png" width="190" alt="Jobs: search on top, waiting requests with the plate of their place, the longest waiting one first">
-  <img src="docs/img/place.png" width="190" alt="A request's place: the box label, the plate of the shelf, the part of the row">
-  <img src="docs/img/verify.png" width="190" alt="The box was scanned: wrong size, scanned 40, asked 41">
-  <img src="docs/img/racks.png" width="190" alt="Racks: each row with its plate and how fresh its last sweep is">
-  <img src="docs/img/shipment.png" width="190" alt="Shipment: the count by model, sizes and boxes">
-</p>
-
-*Screens from the sample data (Örnek veri). Download the APK from
-[Releases](../../releases/latest); a one-page overview is attached there as a PDF.*
+stacked boxes, review the count, and send it. Download the APK from
+[Releases](../../releases/latest).
 
 ## Using it
 
@@ -44,8 +83,7 @@ answers in the configured group conversation; 17 scenarios with fake notificatio
 
 No labels are needed: the order a row is swept in says where along the row a model stands.
 Settings (WhatsApp requests, PC connection, layout, labels, data import/export, backup, sample
-data) are in one screen; *Örnek veri* shows the whole app without the shop. Rollout, test
-checklist and CV notes (Turkish): [`docs/yayin-ve-cv.md`](docs/yayin-ve-cv.md). Licence: MIT.
+data) are in one screen; *Örnek veri* shows the whole app without the shop. Licence: MIT.
 
 ## The problem that makes this interesting
 
@@ -157,8 +195,7 @@ would replace the keyboard entirely; it needs an API key from DİA.
    unread label on a timeline, and compares the count with the `.expected` file barcode by
    barcode. One file, no install, nothing leaves the computer.
 
-Field-test checklist (Turkish): [`docs/saha-testi.md`](docs/saha-testi.md). DİA API access request
-drafts (Turkish): [`docs/dia-api-request.md`](docs/dia-api-request.md).
+Field-test checklist (Turkish): [`docs/saha-testi.md`](docs/saha-testi.md).
 
 ## Location map: "where is model 0159 2000?"
 
@@ -246,8 +283,8 @@ count exactly; the two that don't are documented, with causes, in
 
 ## Status
 
-Prototype (v0.7.0; the location map above is new in 0.6–0.7). Run on the Galaxy S23 Ultra (Android 17) since 16 Nov: 25–30 analysed frames
-per second; a 12-box column swept once counted 12 of 12. What the phone taught, and what changed:
+Preparing for a pilot in the stock room (v4.1.1); not in daily use yet. Tested on the Galaxy S23 Ultra
+(Android 17) since 16 Nov: 25–30 analysed frames per second; a 12-box column swept once counted 12 of 12. What the phone taught, and what changed:
 
 - **Camera:** auto exposure (20 ms) smeared the bars and 1× zoom forced the phone so close that
   focus kept hunting: defaults are now 4 ms and automatic zoom (`AutoZoom`).
