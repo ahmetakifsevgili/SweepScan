@@ -12,10 +12,20 @@ model, renk, numara) bekleniyor.
 
 | Adım | Bugün | SweepScan ile |
 |---|---|---|
-| Müşteri numara ister | Satış temsilcisi laptoptan DİA'ya girip stoğa bakar | Etiketi telefonla okutur, depoda görülen numaraları görür |
+| Müşteri numara ister | Satış temsilcisi laptoptan DİA'ya girip stoğa bakar | Kendi adıyla girer, ürünün barkodunu okutur; stoğu ve depoda görülen numaraları görür |
 | Talep depoya gider | WhatsApp grubuna yazılır | Uygulamadan istenir, durumu canlı izlenir: Alındı, Bakılıyor, Gönderildi, Yok |
 | Kutu bulunur | Yeri depocunun ezberindedir; o yokken aranır | Depo, sıra ve yol krokide görünür; yanlış kutu okutulursa uygulama uyarır |
 | Sevkiyat sayılır | Haftada 300–600 kutu eski bir bilgisayarda tek tek okutulur | Kutular kamerayla toplu sayılır, DİA'ya aktarılır |
+
+## Talep akışı
+
+1. **Satıcı girer:** PIN, ad ve rol (satıcı ya da depo).
+2. **Ürünü okutur:** Barkod ya da model koduyla ürün kartı açılır: renk, numara ve stok.
+3. **Talep eder:** Numaraları seçer, isterse "Müşteri bekliyor" işaretler ve not ekler.
+4. **Depo görür:** Talep, ürünün krokideki yeri ve yoluyla birlikte açılır. Müşterisi bekleyen talep öne geçer.
+5. **Depo kapatır:** *Gönderdim* ya da *Yok*. Satıcı sonucu kendi ekranında görür.
+
+Stok, DİA'dan alınan Excel listesinden yüklenir. Numara bazında stok için varyant listesi gerekir.
 
 ## Ekranlar
 
