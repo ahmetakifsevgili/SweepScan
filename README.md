@@ -35,11 +35,11 @@ Stok, DİA'dan alınan Excel listesinden yüklenir. Numara bazında stok için v
 |:---:|:---:|
 | <img src="docs/img/shop-size.png" width="230" alt="Ürün ekranı: depoda görülen numaralar, müşteri bekliyor seçeneği ve not"> | <img src="docs/img/shop-requests.png" width="230" alt="Depodan ürün iste ekranı: açılan talepler ve durumları"> |
 
-**2. Depo: bul, kontrol et, gönder**
+**2. Depo: bul ve gönder**
 
-| Bekleyen talepler | Yol ve yer | Yanlış kutu uyarısı |
-|:---:|:---:|:---:|
-| <img src="docs/img/home.png" width="230" alt="İşler ekranı: bekleyen talepler, en uzun bekleyen üstte"> | <img src="docs/img/route.png" width="230" alt="Krokide girişten rafa yol, altında kutu etiketi ve sıra"> | <img src="docs/img/verify.png" width="230" alt="Yanlış numara uyarısı: okutulan 40, istenen 41"> |
+| Bekleyen talepler | Yol ve yer |
+|:---:|:---:|
+| <img src="docs/img/home.png" width="230" alt="İşler ekranı: bekleyen talepler, en uzun bekleyen üstte"> | <img src="docs/img/route.png" width="230" alt="Krokide girişten rafa yol, altında kutu etiketi ve sıra"> |
 
 **3. Depo: rafı ve sevkiyatı say**
 
